@@ -132,8 +132,7 @@ repository is a separate decision of ours; this is one more reason why no date i
 
 7.4 Extending the Frozen surfaces (a new capture date, or files added to a surface definition) is not a fix; see §3.7.
 
-7.5 Until sales start, reports go to the contact details at <https://nagayu-portfolio.nagayu.workers.dev/en>. A
-dedicated support e-mail address will be provided when sales start.
+7.5 Reports go to repogrant@icloud.com.
 
 ## 8. Security vulnerabilities
 

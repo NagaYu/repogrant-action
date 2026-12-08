@@ -74,6 +74,4 @@ The Action is not listed on GitHub Marketplace.
 
 ## 9. Contact
 
-Until sales of paid licences start, contact us through the contact details at
-<https://nagayu-portfolio.nagayu.workers.dev/en> (the address given in the public repository's `LICENSE`). A
-dedicated support e-mail address will be provided when sales start.
+Questions and reports: repogrant@icloud.com.

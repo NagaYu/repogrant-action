@@ -1,6 +1,7 @@
 # RepoGrant Action — developer notes
 
-RepoGrant Action v1.0.0, published 2026-12-08 at <https://github.com/NagaYu/repogrant-action>. The design and test
+RepoGrant Action v1.0.0, published 2026-12-08 at <https://github.com/NagaYu/repogrant-action>. Current release:
+`v1.0.1` (2026-12-08, licence keys on sale: the purchase link and the support address). The design and test
 records named below (`BUSINESS-*.md`, `DECISIONS.md`, `reports/`, and the T-n, J-n, P-n, R-n and BR-n numbers) are
 kept in the private development repository and are not part of this repository.
 
@@ -19,7 +20,7 @@ file was split out (build 7), these notes were `README.md`.
 | `vendor/MANIFEST.json` | per file: path, source path, git blob SHA-1, sha256, bytes; plus repository, commit, tree |
 | `wrapper/` | the wrapper (standard library only): `selection.py` ②, `detect.py` ③, `render.py` ④, `diff.py` (`repogrant.diff/v1`, the §4.3 order table — a proposal with no source), `diff_render.py`, `org.py` (`repogrant.org-scan/v1`), `org_render.py`, `sarif.py`, `junit.py`, `gate.py` (scan, diff and org gates, exit codes), `identity.py`, `vendor_check.py`, `gh.py`, `workdir.py`, `__main__.py`; and ①, copied from FlagParity (commit `5a4903f`, R-19): `licence.py`, `licence_state.py`, `licence_verify.py`, `polar.py`, `licence_config.py` (endpoint and identifiers; identifiers set by T-11, 2026-11-30) |
 | `tools/build_vendor.py` | rebuilds `vendor/` from a git checkout of the public repository. Never run by the Action |
-| `tests/` | `test_build1.py` … `test_build7.py`, `test_t11.py` (T-11 identifiers), `test_fp_j78.py` (FlagParity's J-78 synced, BR-52: no retry into Polar's 60 s 429 lockout); `test_t10_tool.py` (the T-10 sandbox tool against the fake server, BR-55); `test_windows_stdio.py` (BR-59: the wrapper's steps under a stand-in for GitHub's Windows interpreter, cp1252 and CRLF, give the bytes of a normal run); `harness.py` (calls the entry directly, no licence step), `run_local.py` (runs the whole action.yml, emulating setup-python and actions/cache), `polar_fake.py` (fake Polar server on 127.0.0.1), `licence_harness.py`, `trees.py`, `corpus.py`, `schema_check.py`, `measure_t8.py` (measurement, not a test), `t10_sandbox_measure.py` (T-10: cases a-d against the Polar sandbox with the owner's fixture outside the repository, `--init-fixture` then `--out`; not a test); `test_launch.py` (the published wording: no pre-publication marker, the applicability sentences, the measured / not measured list, the 429 note, the OASIS notice); `fixtures/` (the OASIS SARIF 2.1.0 schema, unmodified, with OASIS's notice in `NOTICE-OASIS-SARIF.txt`) |
+| `tests/` | `test_build1.py` … `test_build7.py`, `test_t11.py` (T-11 identifiers), `test_fp_j78.py` (FlagParity's J-78 synced, BR-52: no retry into Polar's 60 s 429 lockout); `test_t10_tool.py` (the T-10 sandbox tool against the fake server, BR-55); `test_windows_stdio.py` (BR-59: the wrapper's steps under a stand-in for GitHub's Windows interpreter, cp1252 and CRLF, give the bytes of a normal run); `harness.py` (calls the entry directly, no licence step), `run_local.py` (runs the whole action.yml, emulating setup-python and actions/cache), `polar_fake.py` (fake Polar server on 127.0.0.1), `licence_harness.py`, `trees.py`, `corpus.py`, `schema_check.py`, `measure_t8.py` (measurement, not a test), `t10_sandbox_measure.py` (T-10: cases a-d against the Polar sandbox with the owner's fixture outside the repository, `--init-fixture` then `--out`; not a test); `test_launch.py` (the published wording: no pre-publication marker, the applicability sentences, the measured / not measured list, the 429 note, the OASIS notice; since `v1.0.1` the sales-start wording: the purchase link and the support address); `fixtures/` (the OASIS SARIF 2.1.0 schema, unmodified, with OASIS's notice in `NOTICE-OASIS-SARIF.txt`) |
 | `README.md`, `EULA.md`, `LICENSE-PAID-TERMS.md`, `SURFACES.md` | customer-facing documents (version 1.0, 2026-12-08) |
 
 ## Commands
@@ -165,7 +166,7 @@ waiting for a legal review; the rows still open below were open at publication a
 
 | # | Precondition | From | Resolved by |
 |---|---|---|---|
-| P-1 | `wrapper/licence_config.py`: RepoGrant's own Polar `ORGANIZATION_ID` and `BENEFIT_ID` — **set by T-11 (2026-11-30)**. Still open: the product's checkout link for the README (the price paragraph's sentence "Sales have not started yet; …" is replaced by it) | J-37 | T-11 (identifiers done); checkout link at sales start |
+| P-1 | `wrapper/licence_config.py`: RepoGrant's own Polar `ORGANIZATION_ID` and `BENEFIT_ID` — **set by T-11 (2026-11-30)**. The product's checkout link is in the README's price paragraph since `v1.0.1` (2026-12-08) | J-37 | T-11 (identifiers); checkout link `v1.0.1` (2026-12-08) |
 | P-2 | On GitHub's runners: the pinned setup-python and actions/cache behave as emulated here (`python-path`, `update-environment: false`, cache across jobs); three operating systems; forks; SARIF upload and display. **Three operating systems: measured in the free tier (BR-58 found the Windows encoding defect; BR-59 fixed it and measured ubuntu / windows / macos-latest, 33 trees, verdicts byte-identical to the public CLI but for the Windows path separator).** setup-python on all three; paid with the cache on Linux (BR-57). Still open: forks; SARIF upload and display; the paid tier on Windows and macOS; `mode: diff` and `mode: org` on Windows and macOS (listed in `README.md`, "How the Action runs") | J-46 | open at publication |
 | P-3 | Whether the OASIS SARIF schema fixture (`tests/fixtures/sarif-schema-2.1.0.json`) may be distributed in a public repository. Since BR-52 OASIS's copyright notice and Notices go with it in `tests/fixtures/NOTICE-OASIS-SARIF.txt` (the fixture is byte-identical). Shipped this way in `v1.0.0` (owner decision: the notice file goes with the fixture at launch); `tests/test_launch.py` checks the notice and the fixture's hash | J-35 | done (2026-12-08) |
 | P-4 | Diff SARIF `baselineState: absent` results: kept as built in `v1.0.0`; how code scanning shows them is not measured (disclosed in `README.md`). Dropping them or moving them to another file would be a later release | J-60 | open at publication; owner decision after measurement |
@@ -174,12 +175,12 @@ waiting for a legal review; the rows still open below were open at publication a
 
 ## Before sales start (conditions)
 
-No licence is sold until all of these hold:
+Sales started on 2026-12-08 (`v1.0.1`), when all of these held:
 
 1. **C1**: Polar approves the owner (as an individual in Japan); RepoGrant's own Polar organisation, benefit (licence
    keys, 12 months, no activation) and product exist (T-11). Done: identity, payout account and support e-mail
-   checked; product "RepoGrant CI Licence (12 months)" created. Still to do by the owner: Polar's review and the
-   checkout link.
+   checked; product "RepoGrant CI Licence (12 months)" created. Polar's account review: approved; checkout link
+   created (both 2026-12-08). Support address: repogrant@icloud.com.
 2. **C5**: the frozen surfaces (`SURFACES.md`) and the paid terms (`LICENSE-PAID-TERMS.md`) exist as drafts (done in
    build 7) **and the owner has made a legal judgement on them**, including L-1 to L-6. Owner decision 2026-12-07:
    published as version 1.0 without waiting for a lawyer's review; the documents say they are not legal advice.

@@ -1,6 +1,7 @@
 # RepoGrant Action
 
-> **RepoGrant Action v1.0.0, published 2026-12-08 at <https://github.com/NagaYu/repogrant-action>.**
+> **RepoGrant Action v1.0.0, published 2026-12-08 at <https://github.com/NagaYu/repogrant-action>.** Current release:
+> `v1.0.1` (2026-12-08, licence keys on sale; major tag `v1`).
 > The Action has been tested on GitHub's hosted Linux, Windows and macOS runners in the free tier (2026-12-06), and
 > in the paid tier on the Linux runner; what has not been measured yet is listed under "How the Action runs". The
 > Polar identifiers in `wrapper/licence_config.py` were set on 2026-11-30, so a key Polar does not find for
@@ -87,8 +88,8 @@ permitted (`EULA.md`). Commercial use of the free tier is included (`EULA.md` §
 Price: **US$240 per GitHub account for 12 months**, a one-time purchase that does not renew automatically. The
 account is the GitHub account name (owner name) you give at checkout; the licence covers that account's
 repositories, any number of them. Taxes are calculated and shown by the merchant of record at checkout.
-The merchant of record is Polar.
-Sales have not started yet; the purchase link will be given here when they start.
+The merchant of record is Polar. Buy a licence key:
+<https://buy.polar.sh/polar_cl_vm7Odxvbps1De9WnCkCTRSwSVg4joxleRJsn24UTujD>
 
 ## Quick start
 
@@ -423,9 +424,7 @@ SARIF details:
   GitHub Copilot is covered for its instruction files only.
 - The diff's level order is this Action's proposal (see "Modes"); it has no source in the tools' documentation.
 - Support and fixes: reports of wrong or missed findings within the frozen surfaces are welcome; whether and when they
-  are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). Until sales start, contact us through the contact details
-  at <https://nagayu-portfolio.nagayu.workers.dev/en>. A dedicated support e-mail address will be provided when
-  sales start.
+  are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). Contact for questions and reports: repogrant@icloud.com.
 - The Action is not listed on GitHub Marketplace.
 
 ## Licences

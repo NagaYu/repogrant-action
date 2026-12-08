@@ -147,8 +147,7 @@ class Markers(unittest.TestCase):
     def test_identifiers_follow_licence_config(self):
         """P-1 (T-11, 2026-11-30): the documents state the organization_id / benefit_id that licence_config sends,
         no unset-identifier marker is left, and no other identifier-shaped value appears; the product id is never
-        written in the documents (the checkout link replaces the price paragraph's "Sales have not started yet"
-        sentence when sales start)."""
+        written in the documents (since v1.0.1 the price paragraph carries the checkout link, which is not a UUID)."""
         unset = "[" + "UNSET"
         org, ben = licence_config.ORGANIZATION_ID, licence_config.BENEFIT_ID
         self.assertTrue(isinstance(org, str) and isinstance(ben, str) and UUID.fullmatch(org) and UUID.fullmatch(ben))
@@ -160,7 +159,7 @@ class Markers(unittest.TestCase):
         self.assertIn("seller's organisation identifier (`%s`) and the product's benefit identifier (`%s`)"
                       % (org, ben), flat(readme))
         self.assertIn("a Polar licence key of benefit `%s`, organisation `%s`" % (ben, org), flat(terms))
-        self.assertIn("Sales have not started yet; the purchase link will be given here when they start.", flat(readme))
+        self.assertIn("Buy a licence key: <https://buy.polar.sh/polar_cl_", flat(readme))
         for name in DOCS + ("DEVELOPMENT.md",):
             self.assertLessEqual(set(UUID.findall(read(name))), {org, ben}, name)
         self.assertEqual(licence_config.provider_ref(), {"organization_id": org, "benefit_id": ben})

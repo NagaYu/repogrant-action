@@ -1,15 +1,16 @@
-"""Launch tests (v1.0.0, 2026-12-08): the published wording of the customer documents.
+"""Launch tests (v1.0.0, 2026-12-08; sales start v1.0.1, 2026-12-08): the published wording of the customer documents.
 
 Each test fixes one group of statements made at the first release, so that going back to the pre-publication text,
 or claiming something that was not measured, fails here (the same idea as FlagParity's T-10 tests).
 
-  NoMarkers       no pre-publication marker or wording in the published documents and action.yml; no personal
-                  e-mail address anywhere in the Action's files
+  NoMarkers       no pre-publication marker or wording in the published documents and action.yml; no iCloud
+                  e-mail address anywhere in the Action's files other than the support alias
   Applicability   the EULA and the paid terms apply to the Action published at NagaYu/repogrant-action from its
                   first release, v1.0.0; version lines; the repository name in the examples
   Disclosures     the measured / not measured list in README.md and the other "not measured / not verified" sentences
   RateLimit       the 429 note in README.md against the retry constants and the summary's cause text
-  SalesStart      the sentences that the sales-start task replaces (purchase link, support address) exist once each
+  SalesStart      v1.0.1: the purchase link in the price paragraph, the support alias in the three contact places,
+                  the current-release line, and none of the pre-sales sentences left
   OasisNotice     P-3: the OASIS SARIF schema fixture ships with OASIS's notice, and is byte-identical to its hash
 
 The forbidden words are put together at run time, so that this file does not contain them itself.
@@ -35,8 +36,9 @@ SCHEMA = os.path.join("tests", "fixtures", "sarif-schema-2.1.0.json")
 NOTICE = os.path.join("tests", "fixtures", "NOTICE-OASIS-SARIF.txt")
 SCHEMA_SHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e"
 CONTACT = "<https://nagayu-portfolio.nagayu.workers.dev/en>"
-SUPPORT_LATER = "A dedicated support e-mail address will be provided when sales start."
-SALES_NOT_STARTED = "Sales have not started yet; the purchase link will be given here when they start."
+CHECKOUT = "https://buy.polar.sh/polar_cl_vm7Odxvbps1De9WnCkCTRSwSVg4joxleRJsn24UTujD"
+SUPPORT = "repogrant@icloud.com"
+CURRENT = "v1.0.1"
 
 
 def read(name):
@@ -70,13 +72,14 @@ class NoMarkers(unittest.TestCase):
                 self.assertNotIn(word, text, "%s: %s" % (name, word))
 
     def test_no_personal_mail_address(self):
-        """No iCloud address in any file of the Action (the support address comes with the sales-start task)."""
-        needle = ("@" + "icloud" + ".com").encode()
+        """The only iCloud address in any file of the Action is the support alias (v1.0.1); no personal address."""
+        pattern = re.compile(rb"[a-z0-9._%+-]*@" + b"icloud" + rb"\.com")
         for d, dirs, names in os.walk(ACTION):
             dirs[:] = [x for x in dirs if x not in ("__pycache__", ".git")]
             for n in names:
                 with open(os.path.join(d, n), "rb") as fh:
-                    self.assertNotIn(needle, fh.read().lower(), os.path.relpath(os.path.join(d, n), ACTION))
+                    found = set(pattern.findall(fh.read().lower()))
+                self.assertLessEqual(found, {SUPPORT.encode()}, os.path.relpath(os.path.join(d, n), ACTION))
 
 
 class Applicability(unittest.TestCase):
@@ -190,20 +193,43 @@ class RateLimit(unittest.TestCase):
 
 
 class SalesStart(unittest.TestCase):
-    def test_replaceable_sentences(self):
+    """v1.0.1 (2026-12-08): sales started. The purchase link and the support alias replace the pre-sales sentences."""
+
+    def test_purchase_link(self):
         r = read("README.md")
         price = flat(section(r, "Free and paid"))
-        self.assertEqual(flat(r).count(SALES_NOT_STARTED), 1)
-        self.assertIn("The merchant of record is Polar. " + SALES_NOT_STARTED, price)
         self.assertIn("**US$240 per GitHub account for 12 months**", price)
-        limits = flat(section(r, "Limits"))
-        self.assertIn("Until sales start, contact us through the contact details at %s. %s" % (CONTACT, SUPPORT_LATER),
-                      limits)
-        self.assertIn("Until sales of paid licences start, contact us through the contact details at %s (the address "
-                      "given in the public repository's `LICENSE`). %s" % (CONTACT, SUPPORT_LATER),
-                      flat(section(read("EULA.md"), "9. Contact")))
-        self.assertIn("7.5 Until sales start, reports go to the contact details at %s. %s" % (CONTACT, SUPPORT_LATER),
-                      flat(read("LICENSE-PAID-TERMS.md")))
+        self.assertIn("The merchant of record is Polar. Buy a licence key: <%s>" % CHECKOUT, price)
+        self.assertEqual(r.count("buy.polar.sh"), 1)
+        self.assertEqual(r.count(CHECKOUT), 1)
+        for name in PUBLISHED:
+            if name != "README.md":
+                self.assertNotIn("buy.polar.sh", read(name), name)
+
+    def test_support_address(self):
+        self.assertIn("Contact for questions and reports: %s." % SUPPORT, flat(section(read("README.md"), "Limits")))
+        self.assertEqual(flat(section(read("EULA.md"), "9. Contact")).strip(), "Questions and reports: %s." % SUPPORT)
+        self.assertIn("\n7.5 Reports go to %s.\n" % SUPPORT, read("LICENSE-PAID-TERMS.md"))
+        for name in PUBLISHED:
+            self.assertNotIn(CONTACT, read(name), name)
+
+    def test_pre_sales_sentences_gone(self):
+        old = ["Sales have not" + " started", "the purchase link will be" + " given", "A dedicated support e-mail" +
+               " address", "will be provided when sales" + " start", "Until sales" + " start",
+               "Until sales of paid licences" + " start", "Still to do by the owner: Polar's" + " review",
+               "No licence is sold" + " until"]
+        for name in PUBLISHED:
+            f = flat(read(name))
+            for s in old:
+                self.assertNotIn(s, f, "%s: %s" % (name, s))
+
+    def test_current_release(self):
+        self.assertIn("Current release: `%s` (2026-12-08, licence keys on sale; major tag `v1`)." % CURRENT,
+                      flat(read("README.md")))
+        self.assertIn("Current release: `%s` (2026-12-08, licence keys on sale: the purchase link and the support "
+                      "address)." % CURRENT, flat(read("DEVELOPMENT.md")))
+        self.assertIn("Sales started on 2026-12-08 (`%s`), when all of these held:" % CURRENT,
+                      flat(read("DEVELOPMENT.md")))
 
 
 class OasisNotice(unittest.TestCase):
