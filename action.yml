@@ -1,0 +1,225 @@
+# RepoGrant GitHub Action v1, published 2026-12-08 at https://github.com/NagaYu/repogrant-action.
+# Built in business Phase 2: T-1 skeleton and bundle, T-2 select / render, T-3 SARIF / JUnit / single-scan gate, T-4
+# licence verification (Polar adapter), T-5 licence states and cache, T-6 semantic diff, T-7 organisation-wide scan.
+# BUSINESS-PHASE1-DESIGN.md: §1.1 (stages), §1.2 (bundle, --name), §1.3 (composite, R-1), §2 (key verification), §3.2
+# (free / paid, R-5), §4 (semantic diff, R-7 - R-10), §5 (organisation-wide scan, R-11).
+#
+# Steps: py -> init -> licence-prep -> cache-restore -> licence -> cache-save -> select -> detect -> render -> cleanup.
+#   * The licence key reaches licence-prep and licence only, as the environment variable RG_LICENCE_KEY (never an
+#     argument, never in a `run:` body). The verification endpoint is Polar production, fixed in
+#     wrapper/licence_config.py; its organization_id and benefit_id were set by T-11 (2026-11-30).
+#   * The tier given to select and render is the licence step's `tier` output (J-1 resolved); empty -> free.
+#   * Pinned by commit SHA (taken from FlagParity's action.yml, J-2 resolved): actions/setup-python v7.1.0 and
+#     actions/cache/restore, actions/cache/save v6.1.0. Python 3.12 (R-1).
+#   * `mode: diff` (paid): base-path and head-path, two sibling clones (each with a `.git` directory) inside the
+#     workspace; the detector runs once per tree with the same --name. Free: runs as scan with a warning.
+#   * `mode: org` (paid): `repos` (one path per line) then the lines of `repos-file`; each a clone with a `.git` directory
+#     inside the workspace; the detector runs once per repository (--name = the path as given), at most max-repos
+#     (default 100, a wrapper constant with no source). Gate: the scan's fail-on / fail-on-severity, exit 1 when any one
+#     judged repository hits (RG BR-35). Free: runs as scan.
+#   * Exit codes are set by the render step (0 pass / free / internal error with on-error: warn; 1 paid gate hit,
+#     or free with on-licence-loss: fail after the licence was lost; 2 paid input error or internal error with
+#     on-error: fail).
+#   * Every step runs Python with -X utf8 (UTF-8 mode, not affected by -E), and the detector is started the same way
+#     (wrapper/detect.py): on Windows the pipes would otherwise be the code page (cp1252), and no verdict could be
+#     passed on (BR-58, measured; fixed by BR-59). The wrapper's stdout and its JSON / text files are LF on every runner.
+#   * Every input default is empty so that "given" can be told apart; the wrapper applies the design defaults
+#     (fail-on none, fail-on-severity medium, on-error warn, on-licence-loss free, ...) to empty values (J-6).
+name: 'RepoGrant'
+description: 'Effective agent authority a repository grants, per tool, under each tool''s documented semantics.'
+inputs:
+  mode:
+    description: 'scan (default) | diff | org. Free tier: scan only (diff and org run as scan, with a warning). Paid: all three.'
+    required: false
+    default: ''
+  licence-key:
+    description: 'The licence key, from a secret (for example `secrets.REPOGRANT_LICENCE_KEY`). Empty = free tier (also on pull requests from forks, which get no secrets). Leading and trailing whitespace is ignored.'
+    required: false
+    default: ''
+  path:
+    description: 'scan: the tree to check, relative to the workspace (or absolute inside it). Empty = the workspace.'
+    required: false
+    default: ''
+  base-path:
+    description: 'Paid, mode diff: the base checkout, relative to the workspace (for example `base`, checked out with actions/checkout `path: base` and `ref: github.event.pull_request.base.sha`). Must have a `.git` directory at its root (not a git worktree) and must not contain or be inside head-path.'
+    required: false
+    default: ''
+  head-path:
+    description: 'Paid, mode diff: the head checkout, relative to the workspace (for example `head`). Same rules as base-path.'
+    required: false
+    default: ''
+  repos:
+    description: 'Paid, mode org: one checkout path per line, relative to the workspace (blank lines are skipped). Each must be a directory inside the workspace with a `.git` directory at its root; an entry that is not is recorded as failed and the others go on. The same directory twice is recorded as a duplicate. Nested repositories are an input error.'
+    required: false
+    default: ''
+  repos-file:
+    description: 'Paid, mode org: a file (relative to the workspace) with one checkout path per line; blank lines and lines starting with # are skipped. Its entries come after those of repos.'
+    required: false
+    default: ''
+  max-repos:
+    description: 'Paid, mode org: judge at most this many repositories (a whole number of 1 or more; empty = 100, a wrapper constant with no source). The valid entries after that, in input order, are recorded as skipped_over_limit.'
+    required: false
+    default: ''
+  fail-on:
+    description: 'Paid: the gate. scan: none (default; report only) | any (as --strict) | classes such as R3,R4,R5. diff: escalation (default) | new-findings | escalation,new-findings | none. org: the scan values, applied to each judged repository; exit 1 when any one of them hits (failed, duplicate and over-the-limit entries are not counted). Ignored in the free tier.'
+    required: false
+    default: ''
+  fail-on-severity:
+    description: 'Paid: high | medium (default) | info. Narrows fail-on: scan and org: a class list always; any only when given (empty keeps any equal to --strict). diff: new-findings (the findings added).'
+    required: false
+    default: ''
+  fail-on-judgeability-loss:
+    description: 'Paid, mode diff: true (default) | false. With fail-on escalation, also count judgeable -> not-judgeable cells, parse problems the head adds, and a side with no verdict (base or head or both alike: the trees were not compared).'
+    required: false
+    default: ''
+  out-dir:
+    description: 'Paid: directory for the outputs. scan: report.json (the verdict JSON, byte-identical to the CLI output), repogrant.sarif (SARIF 2.1.0) and junit.xml. diff: diff.json (repogrant.diff/v1), repogrant.sarif (the head, with baselineState) and, with keep-reports, report-base.json and report-head.json. org: org.json (repogrant.org-scan/v1) and reports/<n>.json (the verdict of repos[n] in org.json). Empty = $RUNNER_TEMP/repogrant-out; relative paths are under the workspace. Ignored in the free tier.'
+    required: false
+    default: ''
+  keep-reports:
+    description: 'Paid, mode diff: true | false (default). Also write the base and head verdict JSON (byte-identical to the CLI output) to out-dir as report-base.json and report-head.json.'
+    required: false
+    default: ''
+  on-licence-loss:
+    description: 'free (design default): when the licence is lost (key not found, revoked, disabled or expired past the 14-day grace) the run falls back to the free tier and exits 0. fail: the step exits 1 then. No key is not a loss.'
+    required: false
+    default: ''
+  on-error:
+    description: 'Paid: warn (default; an internal error is a warning and the step exits 0) | fail (exit 2). Ignored in the free tier.'
+    required: false
+    default: ''
+outputs:
+  licence-state:
+    description: 'The licence state this run used: FREE_NO_KEY, FREE_INVALID, FREE_EXPIRED, PAID_CACHED, PAID_VERIFIED, PAID_EXPIRY_GRACE or PAID_UNVERIFIED. The only output in the free tier.'
+    value: ${{ steps.render.outputs.licence-state }}
+  report-path:
+    description: 'Paid: path of the verdict JSON (diff: the head verdict, with keep-reports only). Empty in the free tier.'
+    value: ${{ steps.render.outputs.report-path }}
+  finding-count:
+    description: 'Paid: summary.total_findings of the verdict (diff: of the head; org: of all judged repositories). Empty in the free tier.'
+    value: ${{ steps.render.outputs.finding-count }}
+  sarif-path:
+    description: 'Paid: path of the SARIF 2.1.0 file (upload it with your own step). Empty in the free tier.'
+    value: ${{ steps.render.outputs.sarif-path }}
+  junit-path:
+    description: 'Paid, mode scan: path of the JUnit XML file. Empty in the free tier and in mode diff.'
+    value: ${{ steps.render.outputs.junit-path }}
+  gate:
+    description: 'Paid: pass | fail | error (no verdict; org: no org.json) | off (gate not applied). org: fail when at least one judged repository hits. Empty in the free tier.'
+    value: ${{ steps.render.outputs.gate }}
+  diff-path:
+    description: 'Paid, mode diff: path of diff.json (repogrant.diff/v1). Empty otherwise.'
+    value: ${{ steps.render.outputs.diff-path }}
+  escalation-count:
+    description: 'Paid, mode diff: the number of escalation cells (summary.escalation_count of diff.json). Empty otherwise.'
+    value: ${{ steps.render.outputs.escalation-count }}
+  org-path:
+    description: 'Paid, mode org: path of org.json (repogrant.org-scan/v1). Empty otherwise.'
+    value: ${{ steps.render.outputs.org-path }}
+  repo-count:
+    description: 'Paid, mode org: the number of repositories judged (counts.judged of org.json). Empty otherwise.'
+    value: ${{ steps.render.outputs.repo-count }}
+runs:
+  using: 'composite'
+  steps:
+    - id: py
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: '3.12'
+        update-environment: false
+    - id: init
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        work="$(mktemp -d "${RUNNER_TEMP:?}/repogrant.XXXXXXXX")"
+        echo "work=$work" >> "$GITHUB_OUTPUT"
+        cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper init --work "$work"
+    - id: licence-prep
+      if: ${{ steps.init.outputs.work != '' }}
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+        RG_WORK: ${{ steps.init.outputs.work }}
+        RG_LICENCE_KEY: ${{ inputs.licence-key }}
+      run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper licence-prep --work "$RG_WORK"
+    - id: cache-restore
+      if: ${{ steps.licence-prep.outputs.cache-key != '' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.licence-prep.outputs.cache-path }}
+        key: ${{ steps.licence-prep.outputs.cache-key }}
+        restore-keys: ${{ steps.licence-prep.outputs.cache-restore-prefix }}
+    - id: licence
+      if: ${{ steps.init.outputs.work != '' }}
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+        RG_WORK: ${{ steps.init.outputs.work }}
+        RG_LICENCE_KEY: ${{ inputs.licence-key }}
+        RG_CACHE_PATH: ${{ steps.licence-prep.outputs.cache-path }}
+        RG_CACHE_HIT: ${{ steps.cache-restore.outputs.cache-hit }}
+      run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper licence --work "$RG_WORK"
+    - id: cache-save
+      if: ${{ steps.licence.outputs.cache-save == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.licence-prep.outputs.cache-path }}
+        key: ${{ steps.licence-prep.outputs.cache-key }}
+    - id: select
+      if: ${{ steps.init.outputs.work != '' }}
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+        RG_WORK: ${{ steps.init.outputs.work }}
+        RG_TIER: ${{ steps.licence.outputs.tier }}
+        RG_NAME: ${{ github.repository }}
+        RG_MODE: ${{ inputs.mode }}
+        RG_PATH: ${{ inputs.path }}
+        RG_BASE_PATH: ${{ inputs.base-path }}
+        RG_HEAD_PATH: ${{ inputs.head-path }}
+        RG_REPOS: ${{ inputs.repos }}
+        RG_REPOS_FILE: ${{ inputs.repos-file }}
+        RG_MAX_REPOS: ${{ inputs.max-repos }}
+        RG_FAIL_ON: ${{ inputs.fail-on }}
+        RG_FAIL_ON_SEVERITY: ${{ inputs.fail-on-severity }}
+        RG_FAIL_ON_JUDGEABILITY_LOSS: ${{ inputs.fail-on-judgeability-loss }}
+        RG_OUT_DIR: ${{ inputs.out-dir }}
+        RG_KEEP_REPORTS: ${{ inputs.keep-reports }}
+        RG_ON_LICENCE_LOSS: ${{ inputs.on-licence-loss }}
+        RG_ON_ERROR: ${{ inputs.on-error }}
+      run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper select --work "$RG_WORK" --tier "${RG_TIER:-free}"
+    - id: detect
+      if: ${{ steps.init.outputs.work != '' }}
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+        RG_WORK: ${{ steps.init.outputs.work }}
+      run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper detect --work "$RG_WORK"
+    - id: render
+      if: ${{ steps.init.outputs.work != '' }}
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+        RG_WORK: ${{ steps.init.outputs.work }}
+        RG_TIER: ${{ steps.licence.outputs.tier }}
+        RG_NAME: ${{ github.repository }}
+        RG_EVENT_NAME: ${{ github.event_name }}
+        RG_PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper render --work "$RG_WORK" --tier "${RG_TIER:-free}"
+    - id: cleanup
+      if: ${{ always() && steps.init.outputs.work != '' }}
+      shell: bash
+      env:
+        RG_PY: ${{ steps.py.outputs.python-path }}
+        RG_ACTION_PATH: ${{ github.action_path }}
+        RG_WORK: ${{ steps.init.outputs.work }}
+        RG_CACHE_PATH: ${{ steps.licence-prep.outputs.cache-path }}
+      run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper cleanup --work "$RG_WORK"

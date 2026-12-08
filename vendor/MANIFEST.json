@@ -1,0 +1,137 @@
+{
+  "files": [
+    {
+      "bytes": 822,
+      "git_blob_sha1": "4086497c494bb42850bc89fdc68c458abeb0c606",
+      "path": "LICENSE",
+      "sha256": "56b851c79e0a362ea4461731d81f0d456cd5f521cbe5fd98750342391fb561c2",
+      "source_path": "LICENSE"
+    },
+    {
+      "bytes": 14658,
+      "git_blob_sha1": "8b7ff8e339fa6340556e7d923d0aae8fe50b78f6",
+      "path": "SEMANTICS.md",
+      "sha256": "7a51ecac62234ef37c0de98b2ca6806239792670c836d93ad99157bbc8177a66",
+      "source_path": "SEMANTICS.md"
+    },
+    {
+      "bytes": 440,
+      "git_blob_sha1": "bc75f83df3cc867db1716159af4e08fa4e6be5bb",
+      "path": "repogrant/__init__.py",
+      "sha256": "2b1f052f35046482278aee5da9fe0d6cd35d7fd15bd0a6c0590b5db86ca282f8",
+      "source_path": "repogrant/repogrant/__init__.py"
+    },
+    {
+      "bytes": 79,
+      "git_blob_sha1": "bfdcd0c1158dff4fcc25157b317419f0a89dd33f",
+      "path": "repogrant/__main__.py",
+      "sha256": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7",
+      "source_path": "repogrant/repogrant/__main__.py"
+    },
+    {
+      "bytes": 18558,
+      "git_blob_sha1": "ad82867175f44469b0ffe61f9a6b65832dce16e5",
+      "path": "repogrant/authority.py",
+      "sha256": "7b6e9c27d059f23cf9e69b2475e845a1f8d4a2ed2098a8dc7cdc2e4a64919815",
+      "source_path": "repogrant/repogrant/authority.py"
+    },
+    {
+      "bytes": 15887,
+      "git_blob_sha1": "7afb46eda151062cdf8d9f20d7251d4dd9108e87",
+      "path": "repogrant/checks/__init__.py",
+      "sha256": "c05b6fb971b084cefb09d551683596a44901010af97c5155237cf6387e805757",
+      "source_path": "repogrant/repogrant/checks/__init__.py"
+    },
+    {
+      "bytes": 2312,
+      "git_blob_sha1": "120ae8ebe20bc46af5a9ad9067df62ca6fc9288a",
+      "path": "repogrant/cli.py",
+      "sha256": "cda33e02daea1819ad10baffce7bd7e5453822d79469a0963a30a13d16c7c639",
+      "source_path": "repogrant/repogrant/cli.py"
+    },
+    {
+      "bytes": 11478,
+      "git_blob_sha1": "853a3a24d0bc242e8fa837ef306565f9467ffe91",
+      "path": "repogrant/defaults.py",
+      "sha256": "deca9106f504fa43f23b82b2e4f494a4e263a1699330d631f6bc5408a937010c",
+      "source_path": "repogrant/repogrant/defaults.py"
+    },
+    {
+      "bytes": 6337,
+      "git_blob_sha1": "3a0f920cd2f39d4e56f04ce6ec9d6dcd30a9124f",
+      "path": "repogrant/model.py",
+      "sha256": "990d0ba58aa18973a667e370a19f16360f56e1bcdb8fd3b93b6b0baf5185dabd",
+      "source_path": "repogrant/repogrant/model.py"
+    },
+    {
+      "bytes": 6775,
+      "git_blob_sha1": "a3c7638a6b61dc62427db965f2af70687c32b2a1",
+      "path": "repogrant/parsers/__init__.py",
+      "sha256": "7cf52ecd0dc689a515bc004750340261e23028174aa8d8d52be4f969e7a77721",
+      "source_path": "repogrant/repogrant/parsers/__init__.py"
+    },
+    {
+      "bytes": 5769,
+      "git_blob_sha1": "88db65bc7c49515a27311a919695965d39a4028b",
+      "path": "repogrant/parsers/claude.py",
+      "sha256": "d898a430690c1acb4d74ef49c65eaea8e64dec0a310a6da0adeb0e4eb1dad4e5",
+      "source_path": "repogrant/repogrant/parsers/claude.py"
+    },
+    {
+      "bytes": 5463,
+      "git_blob_sha1": "2a968f96cf10b2ec92510d50b5634d5e358cca0d",
+      "path": "repogrant/parsers/codex.py",
+      "sha256": "0198062da9290359c538ba33c3455775ac4c1dae5177e9d9ddd1742cb3d135e5",
+      "source_path": "repogrant/repogrant/parsers/codex.py"
+    },
+    {
+      "bytes": 961,
+      "git_blob_sha1": "c0d417bd71d22b7ac6f5765730614f81f377a505",
+      "path": "repogrant/parsers/copilot.py",
+      "sha256": "46fc81820ba62770f26a28763010e3967d96b993cab78d67c2799730e8805c77",
+      "source_path": "repogrant/repogrant/parsers/copilot.py"
+    },
+    {
+      "bytes": 5118,
+      "git_blob_sha1": "e8f9e316fa00879b342f1810ce6019e7db6f19a9",
+      "path": "repogrant/parsers/cursor.py",
+      "sha256": "2b673529d855c45ea1a3513206f4098d8b7daba71dedf1e42a6fb23f7eabbd7e",
+      "source_path": "repogrant/repogrant/parsers/cursor.py"
+    },
+    {
+      "bytes": 4230,
+      "git_blob_sha1": "32a84ede397de9483e3b60acb6299c8e33ce7f13",
+      "path": "repogrant/parsers/gemini.py",
+      "sha256": "e8c65fa429a695dd643635a748bd9ed5808758a4e658c5f98408eb2ffab86f5f",
+      "source_path": "repogrant/repogrant/parsers/gemini.py"
+    },
+    {
+      "bytes": 1638,
+      "git_blob_sha1": "cf2839448fdb8e6826c026be205374eb4e099ee2",
+      "path": "repogrant/parsers/instructions.py",
+      "sha256": "2765cb15488f3731a98bc0656381ae08e0ca7f484abc8f4145487482c007c0b7",
+      "source_path": "repogrant/repogrant/parsers/instructions.py"
+    },
+    {
+      "bytes": 6068,
+      "git_blob_sha1": "77aa8af5e003dbeb672644687a1854dc098d6f8e",
+      "path": "repogrant/report.py",
+      "sha256": "a26422db480cfe39e8aabc97e662bb4ede800c83bc5e3fb5decdc96716e96d22",
+      "source_path": "repogrant/repogrant/report.py"
+    },
+    {
+      "bytes": 7152,
+      "git_blob_sha1": "8ba295758da09b895869d4d41303fcb9804665c7",
+      "path": "repogrant/semantics.py",
+      "sha256": "b349ee4d02d216b9f0bc79929901680225d77c23c2175b25b33dc21c76d2c109",
+      "source_path": "repogrant/repogrant/semantics.py"
+    }
+  ],
+  "schema": "repogrant-action.vendor-manifest/v1",
+  "source": {
+    "commit": "2da116dc38c34f51ba5231b4ab1f9c7733c70f25",
+    "detector_dir": "repogrant/repogrant",
+    "detector_tree": "1f4502103aa1196fe939f8a0000a20143c743dd8",
+    "repository": "NagaYu/repogrant"
+  }
+}
