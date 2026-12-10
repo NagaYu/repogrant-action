@@ -224,5 +224,5 @@ runs:
         RG_CACHE_PATH: ${{ steps.licence-prep.outputs.cache-path }}
       run: cd "$RG_ACTION_PATH" && "$RG_PY" -E -s -X utf8 -m wrapper cleanup --work "$RG_WORK"
 branding:
-  icon: 'key'
+  icon: 'lock'
   color: 'green'
