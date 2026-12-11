@@ -165,9 +165,9 @@ class Disclosures(unittest.TestCase):
         for phrase in ("The upload and how code scanning shows these results have not been tried yet.",
                        "How code scanning shows results with no location has not been measured.",
                        "Whether code scanning reads `baselineState` has not been measured; if it does not, `absent` "
-                       "results may show as ordinary alerts.",
-                       "The Action is not listed on GitHub Marketplace."):
+                       "results may show as ordinary alerts."):
             self.assertIn(phrase, r)
+        self.assertNotIn("The Action is not listed on GitHub Marketplace.", r)
         self.assertIn("Whether the merchant of record revokes the key itself on a refund has not been verified.", t)
         self.assertIn("The Action is not listed on GitHub Marketplace.", flat(read("EULA.md")))
         self.assertIn("Whether `tools.sandbox: false` should count as a configured sandbox is an open question about "

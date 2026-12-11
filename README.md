@@ -425,7 +425,6 @@ SARIF details:
 - The diff's level order is this Action's proposal (see "Modes"); it has no source in the tools' documentation.
 - Support and fixes: reports of wrong or missed findings within the frozen surfaces are welcome; whether and when they
   are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). Contact for questions and reports: repogrant@icloud.com.
-- The Action is not listed on GitHub Marketplace.
 
 ## Licences
 
