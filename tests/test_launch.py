@@ -85,8 +85,8 @@ class NoMarkers(unittest.TestCase):
 class Applicability(unittest.TestCase):
     def test_eula_applies_from_first_release(self):
         e = flat(read("EULA.md"))
-        self.assertTrue(e.startswith("# RepoGrant Action — End User Licence Agreement (free use) **Version 1.0, %s.**"
-                                     % DATE), e[:160])
+        self.assertTrue(e.startswith("# RepoGrant Action — End User Licence Agreement (free use) "
+                                     "**Version 1.1, 2026-12-11.**"), e[:160])
         self.assertIn("This agreement applies to the RepoGrant Action published at %s, from its first release, %s."
                       % (URL, FIRST), e)
         self.assertIn("This agreement covers use of the RepoGrant GitHub Action (%s, \"the Action\")" % URL, e)
@@ -169,7 +169,7 @@ class Disclosures(unittest.TestCase):
             self.assertIn(phrase, r)
         self.assertNotIn("The Action is not listed on GitHub Marketplace.", r)
         self.assertIn("Whether the merchant of record revokes the key itself on a refund has not been verified.", t)
-        self.assertIn("The Action is not listed on GitHub Marketplace.", flat(read("EULA.md")))
+        self.assertIn("The Action is listed on GitHub Marketplace.", flat(read("EULA.md")))
         self.assertIn("Whether `tools.sandbox: false` should count as a configured sandbox is an open question about "
                       "the detector; this Action does not change it.", flat(read("SURFACES.md")))
 

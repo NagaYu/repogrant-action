@@ -1,6 +1,6 @@
 # RepoGrant Action — End User Licence Agreement (free use)
 
-> **Version 1.0, 2026-12-08.** This agreement applies to the RepoGrant Action published at
+> **Version 1.1, 2026-12-11.** This agreement applies to the RepoGrant Action published at
 > <https://github.com/NagaYu/repogrant-action>, from its first release, `v1.0.0` (2026-12-08).
 > It is the Action's own licence for use without a paid licence key. It is not the `LICENSE` of the public RepoGrant
 > repository, which stays as published and permits viewing only; this agreement is therefore the whole permission
@@ -70,7 +70,7 @@ This permission ends automatically if you break §3. It can be withdrawn for fut
 
 ## 8. GitHub Marketplace
 
-The Action is not listed on GitHub Marketplace.
+The Action is listed on GitHub Marketplace.
 
 ## 9. Contact
 
