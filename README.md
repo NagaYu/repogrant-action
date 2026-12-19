@@ -85,10 +85,10 @@ In the free tier, the inputs that belong to the paid tier are ignored with a war
 The free tier is for reading the results; using its summary or annotations to fail jobs or block merges is not
 permitted (`EULA.md`). Commercial use of the free tier is included (`EULA.md` §2).
 
-Price: **US$240 per GitHub account for 12 months**, a one-time purchase that does not renew automatically. The
-account is the GitHub account name (owner name) you give at checkout; the licence covers that account's
-repositories, any number of them. Taxes are calculated and shown by the merchant of record at checkout.
-The merchant of record is Polar. Buy a licence key:
+Price: **US$240 per GitHub account for 12 months**, a one-time purchase that does not renew automatically; refund
+within 14 days (`LICENSE-PAID-TERMS.md` §11). The account is the GitHub account name (owner name) you give at
+checkout; the licence covers that account's repositories, any number of them. Taxes are calculated and shown by the
+merchant of record at checkout. The merchant of record is Polar. Buy a licence key:
 <https://buy.polar.sh/polar_cl_vm7Odxvbps1De9WnCkCTRSwSVg4joxleRJsn24UTujD>
 
 ## Quick start
