@@ -4,7 +4,8 @@ Summary, in this order (as the scan's and the diff's):
   1. header and tier band  - licence-derived text (render.licence_lines), the output paths
   2. gate                  - the settings and the result, as the scan's (the single-scan gate's words, applied to each
                              judged repository; RG BR-35), and every repository that hits, with its row, name and
-                             number of hits
+                             number of hits; with the gate applied, every repository with no verdict (counted against
+                             the gate, RG A-1)
   3. notes                 - warnings, input errors, internal errors
   4. body                  - a pure function of org.json:
        the totals (always: by severity, by class R1-R6, by tool, not judgeable, parse problems) and the worst level
@@ -165,33 +166,48 @@ def band(lic, outs, sel, doc):
     return "".join(lines)
 
 
-def gate_section(sel, doc, code, hit_repos=()):
+def gate_section(sel, doc, code, hit_repos=(), no_verdict=(), not_scanned=0):
     """The scan's wording (render.gate_section), counted in judged repositories; then every repository that hits (the
-    list is not cut: at most `max-repos` short lines)."""
+    list is not cut: at most `max-repos` short lines). no_verdict: org.json's failed entries with reason `no-verdict`,
+    and not_scanned: the repositories of a run whose detect step did not finish, when they count against the gate
+    (RG A-1)."""
     out = "\n### Gate\n\n"
     if sel.get("input_errors"):
         return out + "Not evaluated: input error (nothing was checked). Exit code %d.\n" % code
+    if doc is None and not_scanned:
+        return out + ("%s → **fail**: no org scan was produced; the %d repositor%s to judge ha%s no verdict "
+                      "(analysis failure), which counts against the gate. Exit code %d.\n"
+                      % (gate.describe(sel["gate"]), not_scanned, "y" if not_scanned == 1 else "ies",
+                         "s" if not_scanned == 1 else "ve", code))
     if doc is None:
         return out + "No org scan was produced. Exit code %d (`on-error: %s`).\n" % (code, sel.get("on_error", "warn"))
     if sel.get("gate") is None:
         return out + "Not applied (see the notes). Exit code %d.\n" % code
     judged = doc["counts"]["judged"]
-    out += ("%s → **%s**: %d of %d judged repositor%s hit%s the gate (%d finding(s) in all). Exit code %d.\n" % (
-        gate.describe(sel["gate"]), "fail" if hit_repos else "pass", len(hit_repos), judged,
+    nv = len(no_verdict)
+    out += ("%s → **%s**: %d of %d judged repositor%s hit%s the gate (%d finding(s) in all)%s. Exit code %d.\n" % (
+        gate.describe(sel["gate"]), "fail" if (hit_repos or nv) else "pass", len(hit_repos), judged,
         "y" if judged == 1 else "ies", "s" if len(hit_repos) == 1 else "",
-        sum(h["hits"] for h in hit_repos), code))
+        sum(h["hits"] for h in hit_repos),
+        "" if not nv else "; %d repositor%s with no verdict count%s against it (analysis failure)"
+        % (nv, "y" if nv == 1 else "ies", "s" if nv == 1 else ""), code))
     for h in hit_repos:
         out += "- %s (row %d, %s): %d of %d finding(s) hit the gate\n" % (
             gh.code(h["name"]), h["row"], gh.code("%s/%d.json" % (org.REPORTS_DIR, h["row"])), h["hits"],
             h["findings"])
+    for f in no_verdict:
+        out += "- %s (%s): no verdict, counted as a hit\n" % (gh.code(f["name"]), _src(f))   # as the Failed list
     c = doc["counts"]
-    if c["failed"] or c["duplicates"] or c["skipped_over_limit"]:
+    if nv and (c["failed"] - nv or c["duplicates"] or c["skipped_over_limit"]):
+        out += ("\nThe other entries that were not judged (failed %d, duplicates %d, over the limit %d) are not "
+                "counted by the gate.\n" % (c["failed"] - nv, c["duplicates"], c["skipped_over_limit"]))
+    elif not nv and (c["failed"] or c["duplicates"] or c["skipped_over_limit"]):
         out += ("\nEntries that were not judged (failed %d, duplicates %d, over the limit %d) are not counted by the "
                 "gate.\n" % (c["failed"], c["duplicates"], c["skipped_over_limit"]))
     return out
 
 
-def emit(doc, sel, errors, outs, code, lic=None, hit_repos=()):
+def emit(doc, sel, errors, outs, code, lic=None, hit_repos=(), no_verdict=(), not_scanned=0):
     render.licence_annotations("paid", lic, sel)
     for x in sel.get("warnings") or []:
         gh.warning(x, title="RepoGrant input")
@@ -201,7 +217,7 @@ def emit(doc, sel, errors, outs, code, lic=None, hit_repos=()):
         gh.warning("internal error in %s: %s" % (e.get("step"), e.get("message")), title="RepoGrant")
     head = "## RepoGrant org scan — %s\n\n" % gh.md(sel.get("name") or "")
     head += band(lic, outs, sel, doc)
-    head += gate_section(sel, doc, code, hit_repos)
+    head += gate_section(sel, doc, code, hit_repos, no_verdict, not_scanned)
     head += render.notes(sel, errors)
     if doc is None:
         text = head + "\nNo org scan was produced in this run.\n"

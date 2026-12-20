@@ -279,14 +279,18 @@ class Entries(unittest.TestCase):
             self.assertIn("- `%s` (entry" % n, res["summary"])
 
     def test_detector_failure_is_a_failed_repository(self):
-        for on_error in ("warn", "fail"):
+        # RG A-1 (2026-12-20): the failed run is also one internal error (no path, no stderr), so `on-error: fail`
+        # gives 2; before: (0, "pass") for both and no internal error. No gate here (`fail-on` none): not counted.
+        for on_error, want in (("warn", 0), ("fail", 2)):
             ws = org_ws({"a": trees.DEMO, "b": CODEX_NEVER, "c": EMPTY})
             res = paid(ws, {"repos": "a\nb\nc", "on-error": on_error}, after_step=drop({"b"}))
-            self.assertEqual((rc(res), res["outputs"]["gate"]), (0, "pass"), on_error)
+            self.assertEqual((rc(res), res["outputs"]["gate"]), (want, "pass"), on_error)
             d = odoc(res)
             self.assertEqual([(x["name"], x["reason"]) for x in d["failed"]], [("b", "no-verdict")])
             self.assertEqual(sorted(r["name"] for r in d["repos"]), ["a", "c"])
-            self.assertFalse(any("internal error" in a["message"] for a in res["annotations"]))
+            self.assertEqual([a["message"] for a in res["annotations"] if "internal error" in a["message"]],
+                             ["internal error in render: 1 repository gave no verdict (listed under Failed, reason "
+                              "`no-verdict`)"])
             # the detector's message goes to the detect step's log only
             self.assertIn("RepoGrant org: b: no verdict (detector exited with 2", res["steps"]["detect"]["stdout"])
             self.assertNotIn("::", res["steps"]["detect"]["stdout"])
@@ -781,15 +785,21 @@ class OrgGate(unittest.TestCase):
         self.assertNotIn("Entries that were not judged", res["summary"])
 
     def test_failed_and_no_verdict_repositories_are_not_counted(self):
-        """A repository whose detector run gives no verdict is `failed`: it never hits, whatever on-error says."""
-        for on_error in ("warn", "fail"):
+        """RG A-1 (2026-12-20) changed the first half: a repository whose detector run gives no verdict is `failed`
+        (`no-verdict`) and now counts against the gate (before: it never hit, whatever on-error said: (0, "pass")).
+        Failed entries for other reasons are still not counted."""
+        for on_error, want in (("warn", 1), ("fail", 2)):
             ws = gate_ws()
             res = paid(ws, dict(GATE_REPOS, **{"fail-on": "R3", "on-error": on_error}), after_step=drop({"codex"}))
-            self.assertEqual((rc(res), res["outputs"]["gate"]), (0, "pass"), on_error)
+            self.assertEqual((rc(res), res["outputs"]["gate"]), (want, "fail"), on_error)
             d = odoc(res)
             self.assertEqual([(x["name"], x["reason"]) for x in d["failed"]], [("codex", "no-verdict"),
                                                                                 ("nope", "not-a-directory")])
-            self.assertIn("0 of 1 judged repository hit the gate", res["summary"])
+            self.assertIn("0 of 1 judged repository hit the gate (0 finding(s) in all); 1 repository with no verdict "
+                          "counts against it", res["summary"])
+            self.assertIn("- `codex` (entry 1, repos): no verdict, counted as a hit", res["summary"])
+            self.assertIn("The other entries that were not judged (failed 1, duplicates 1, over the limit 1) are not "
+                          "counted by the gate.", res["summary"])
         # every entry failed: nothing to gate, pass (fail-on any)
         ws = org_ws({"a": EMPTY})
         res = paid(ws, {"repos": "nope\nalso-nope", "fail-on": "any"})

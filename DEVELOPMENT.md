@@ -1,9 +1,11 @@
 # RepoGrant Action — developer notes
 
 RepoGrant Action v1.0.0, published 2026-12-08 at <https://github.com/NagaYu/repogrant-action>. Current release:
-`v1.0.1` (2026-12-08, licence keys on sale: the purchase link and the support address). The design and test
-records named below (`BUSINESS-*.md`, `DECISIONS.md`, `reports/`, and the T-n, J-n, P-n, R-n and BR-n numbers) are
-kept in the private development repository and are not part of this repository.
+`v1.0.2` (2026-12-20, wrapper fixes: a tree with no verdict counts against the gate, files linked out of the tree
+are not read, `out-dir` does not pass through links, a line break in an output keeps the exit code; README "Changes
+in v1.0.2"). Licence keys on sale since `v1.0.1` (2026-12-08: the purchase link and the support address). The design
+and test records named below (`BUSINESS-*.md`, `DECISIONS.md`, `reports/`, and the T-n, J-n, P-n, R-n and BR-n numbers)
+are kept in the private development repository and are not part of this repository.
 
 The customer-facing documents are `README.md` (use), `EULA.md` (free tier), `LICENSE-PAID-TERMS.md`
 (paid licence) and `SURFACES.md` (frozen surfaces). `tests/test_build7.py` checks their numbers, defaults, state names
@@ -20,7 +22,7 @@ file was split out (build 7), these notes were `README.md`.
 | `vendor/MANIFEST.json` | per file: path, source path, git blob SHA-1, sha256, bytes; plus repository, commit, tree |
 | `wrapper/` | the wrapper (standard library only): `selection.py` ②, `detect.py` ③, `render.py` ④, `diff.py` (`repogrant.diff/v1`, the §4.3 order table — a proposal with no source), `diff_render.py`, `org.py` (`repogrant.org-scan/v1`), `org_render.py`, `sarif.py`, `junit.py`, `gate.py` (scan, diff and org gates, exit codes), `identity.py`, `vendor_check.py`, `gh.py`, `workdir.py`, `__main__.py`; and ①, copied from FlagParity (commit `5a4903f`, R-19): `licence.py`, `licence_state.py`, `licence_verify.py`, `polar.py`, `licence_config.py` (endpoint and identifiers; identifiers set by T-11, 2026-11-30) |
 | `tools/build_vendor.py` | rebuilds `vendor/` from a git checkout of the public repository. Never run by the Action |
-| `tests/` | `test_build1.py` … `test_build7.py`, `test_t11.py` (T-11 identifiers), `test_fp_j78.py` (FlagParity's J-78 synced, BR-52: no retry into Polar's 60 s 429 lockout); `test_t10_tool.py` (the T-10 sandbox tool against the fake server, BR-55); `test_windows_stdio.py` (BR-59: the wrapper's steps under a stand-in for GitHub's Windows interpreter, cp1252 and CRLF, give the bytes of a normal run); `harness.py` (calls the entry directly, no licence step), `run_local.py` (runs the whole action.yml, emulating setup-python and actions/cache), `polar_fake.py` (fake Polar server on 127.0.0.1), `licence_harness.py`, `trees.py`, `corpus.py`, `schema_check.py`, `measure_t8.py` (measurement, not a test), `t10_sandbox_measure.py` (T-10: cases a-d against the Polar sandbox with the owner's fixture outside the repository, `--init-fixture` then `--out`; not a test); `test_launch.py` (the published wording: no pre-publication marker, the applicability sentences, the measured / not measured list, the 429 note, the OASIS notice; since `v1.0.1` the sales-start wording: the purchase link and the support address); `fixtures/` (the OASIS SARIF 2.1.0 schema, unmodified, with OASIS's notice in `NOTICE-OASIS-SARIF.txt`) |
+| `tests/` | `test_build1.py` … `test_build7.py`, `test_t11.py` (T-11 identifiers), `test_fp_j78.py` (FlagParity's J-78 synced, BR-52: no retry into Polar's 60 s 429 lockout); `test_t10_tool.py` (the T-10 sandbox tool against the fake server, BR-55); `test_windows_stdio.py` (BR-59: the wrapper's steps under a stand-in for GitHub's Windows interpreter, cp1252 and CRLF, give the bytes of a normal run); `harness.py` (calls the entry directly, no licence step), `run_local.py` (runs the whole action.yml, emulating setup-python and actions/cache), `polar_fake.py` (fake Polar server on 127.0.0.1), `licence_harness.py`, `trees.py`, `corpus.py`, `schema_check.py`, `measure_t8.py` (measurement, not a test), `t10_sandbox_measure.py` (T-10: cases a-d against the Polar sandbox with the owner's fixture outside the repository, `--init-fixture` then `--out`; not a test); `test_launch.py` (the published wording: no pre-publication marker, the applicability sentences, the measured / not measured list, the 429 note, the OASIS notice; since `v1.0.1` the sales-start wording: the purchase link and the support address; since `v1.0.2` the current-release line and the "Changes in v1.0.2" section); `test_action_fix.py` (`v1.0.2`: a tree with no verdict counts against the gate, files linked out of the tree, `out-dir` through links, line breaks in step outputs); `fixtures/` (the OASIS SARIF 2.1.0 schema, unmodified, with OASIS's notice in `NOTICE-OASIS-SARIF.txt`) |
 | `README.md`, `EULA.md`, `LICENSE-PAID-TERMS.md`, `SURFACES.md` | customer-facing documents (version 1.0, 2026-12-08; `EULA.md` version 1.1, 2026-12-11) |
 
 ## Commands
@@ -61,7 +63,8 @@ python3.12 -E -s -X utf8 -m wrapper cleanup      --work DIR      # env RG_CACHE_
 - Retries (design §2.3): at most 3 requests in 30 s; a 429 whose `Retry-After` is longer than the time left ends
   the verification at once (FlagParity's J-78, synced by BR-52). The state is unchanged (`PAID_UNVERIFIED`).
 
-Exit codes (render step): 0 pass / free / internal error with `on-error: warn`; 1 paid gate hit, or free with
+Exit codes (render step): 0 pass / free / internal error with `on-error: warn`; 1 paid gate hit (a tree with no
+verdict counts when `fail-on` is not `none`: ACTION-AUDIT A-1, 2026-12-20), or free with
 `on-licence-loss: fail` after the licence was lost (`FREE_INVALID`, `FREE_EXPIRED`); 2 paid input error or internal
 error with `on-error: fail`. `mode: diff` and `mode: org` are described in `README.md` ("Modes"); the decisions behind
 them are BR-16 to BR-20 and BR-26 to BR-29 (diff), BR-21 to BR-25 and BR-35 to BR-38 (org).

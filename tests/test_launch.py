@@ -1,4 +1,5 @@
-"""Launch tests (v1.0.0, 2026-12-08; sales start v1.0.1, 2026-12-08): the published wording of the customer documents.
+"""Launch tests (v1.0.0, 2026-12-08; sales start v1.0.1, 2026-12-08; v1.0.2, 2026-12-20): the published wording of
+the customer documents.
 
 Each test fixes one group of statements made at the first release, so that going back to the pre-publication text,
 or claiming something that was not measured, fails here (the same idea as FlagParity's T-10 tests).
@@ -11,6 +12,7 @@ or claiming something that was not measured, fails here (the same idea as FlagPa
   RateLimit       the 429 note in README.md against the retry constants and the summary's cause text
   SalesStart      v1.0.1: the purchase link in the price paragraph, the support alias in the three contact places,
                   the current-release line, and none of the pre-sales sentences left
+  Fix102          v1.0.2: the "Changes in v1.0.2" section in README.md lists what a user sees differently
   OasisNotice     P-3: the OASIS SARIF schema fixture ships with OASIS's notice, and is byte-identical to its hash
 
 The forbidden words are put together at run time, so that this file does not contain them itself.
@@ -38,7 +40,8 @@ SCHEMA_SHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682
 CONTACT = "<https://nagayu-portfolio.nagayu.workers.dev/en>"
 CHECKOUT = "https://buy.polar.sh/polar_cl_vm7Odxvbps1De9WnCkCTRSwSVg4joxleRJsn24UTujD"
 SUPPORT = "repogrant@icloud.com"
-CURRENT = "v1.0.1"
+SALES = "v1.0.1"
+CURRENT = "v1.0.2"
 
 
 def read(name):
@@ -224,12 +227,30 @@ class SalesStart(unittest.TestCase):
                 self.assertNotIn(s, f, "%s: %s" % (name, s))
 
     def test_current_release(self):
-        self.assertIn("Current release: `%s` (2026-12-08, licence keys on sale; major tag `v1`)." % CURRENT,
+        # v1.0.2 (2026-12-20): the release line names v1.0.2; the sales start stays recorded as v1.0.1
+        self.assertIn("Current release: `%s` (2026-12-20, fixes in the gate, symbolic links and step outputs; major "
+                      "tag `v1`). Licence keys are on sale since `%s` (2026-12-08)." % (CURRENT, SALES),
                       flat(read("README.md")))
-        self.assertIn("Current release: `%s` (2026-12-08, licence keys on sale: the purchase link and the support "
-                      "address)." % CURRENT, flat(read("DEVELOPMENT.md")))
-        self.assertIn("Sales started on 2026-12-08 (`%s`), when all of these held:" % CURRENT,
+        self.assertIn("Licence keys on sale since `%s` (2026-12-08: the purchase link and the support address)."
+                      % SALES, flat(read("DEVELOPMENT.md")))
+        self.assertIn("Current release: `%s` (2026-12-20, wrapper fixes:" % CURRENT, flat(read("DEVELOPMENT.md")))
+        self.assertIn("Sales started on 2026-12-08 (`%s`), when all of these held:" % SALES,
                       flat(read("DEVELOPMENT.md")))
+        for name in PUBLISHED:
+            self.assertNotIn("Current release: `%s`" % SALES, flat(read(name)), name)
+
+
+class Fix102(unittest.TestCase):
+    """v1.0.2 (2026-12-20): what a user sees differently is disclosed in README.md."""
+
+    def test_changes_section(self):
+        c = flat(section(read("README.md"), "Changes in v1.0.2"))
+        self.assertIn("The bundled detector (`2da116d`), the verdict of every tree it judges, the price, the terms and "
+                      "the licence handling are unchanged.", c)
+        for phrase in ("**Paid `scan`**", "**Paid `org`**", "**Paid `diff`**", "symbolic link out of the tree",
+                       "`out-dir` is inside the workspace and passes through a symbolic link",
+                       "a step output value containing a line break no longer loses the exit code"):
+            self.assertIn(phrase, c)
 
 
 class OasisNotice(unittest.TestCase):

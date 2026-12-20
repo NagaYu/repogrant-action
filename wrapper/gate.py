@@ -10,24 +10,36 @@ Inputs (paid only; the free tier ignores them and always exits 0):
 
 Exit codes (§4.6, the build-2 table, BUSINESS-PHASE2-2.md §2; the last row is build 3's):
   0  pass / free tier / internal error with `on-error: warn`
-  1  paid: at least one finding hits the gate
+  1  paid: at least one finding hits the gate, or the tree has no verdict although the detector was run on it
+     (an analysis failure; counted whenever `fail-on` is not `none`: RG A-1, owner approval 2026-12-20)
   2  paid: input error (nothing was checked), or an internal error with `on-error: fail`
   1  free: `on-licence-loss: fail` and the licence was lost (FREE_INVALID or FREE_EXPIRED; §2.6). FREE_NO_KEY is
      not a loss (no key, or a pull request from a fork).
 
 The diff gate (`mode: diff`, design §4.6 diff rows, R-7; build 4, T-6):
   fail-on                     escalation (default) | new-findings | escalation,new-findings | none
-  fail-on-judgeability-loss   true (default) | false. With `escalation`, also count the judgeability-lost cells, the
-                              parse problems the head adds, and an analysis failure: a side (base or head, or both)
-                              whose detector run gave no verdict, so the trees were not compared. Base and head
-                              failures count alike (RG BR-26: J-56 changed by the owner, 2026-11-28).
+  fail-on-judgeability-loss   true (default) | false. With `escalation`, also count the judgeability-lost cells and the
+                              parse problems the head adds. With any `fail-on` value but `none` (since RG A-1, owner
+                              approval 2026-12-20; before, with `escalation` only), also count an analysis failure: a
+                              side (base or head, or both) whose detector run gave no verdict, so the trees were not
+                              compared. Base and head failures count alike (RG BR-26: J-56 changed by the owner,
+                              2026-11-28).
   fail-on-severity            narrows `new-findings` (findings added); empty = medium.
 The scan values (`any`, class lists) are input errors in `mode: diff`, and the diff values are input errors in scan.
 
 The org gate (paid `mode: org`, design §5.2; RG BR-35, owner decision 2026-11-29): the scan's `fail-on` and
 `fail-on-severity`, with the same words and meaning, applied to each judged repository's verdict. Exit 1 when at least
-one judged repository has a finding that hits; failed, duplicate and over-the-limit entries have no verdict and are
-never counted. `fail-on-judgeability-loss` is diff only (ignored with a warning).
+one judged repository has a finding that hits, or (RG A-1, owner approval 2026-12-20) at least one repository to
+judge has no verdict although the detector was run on it (failed, reason `no-verdict`). The other failed entries,
+duplicates and over-the-limit entries are not counted. `fail-on-judgeability-loss` is diff only (ignored with a
+warning).
+
+The analysis-failure rule (RG A-1): the content of the judged tree can make the detector give no verdict (the
+detector's own defect behind A-1, ACTION-AUDIT.md). Before A-1 that switched the gate off: scan with `on-error: warn`
+exited 0, org passed with nothing judged, diff passed with `fail-on: new-findings`. A tree that the gate was to judge
+and that has no verdict now counts against the gate whenever the gate is applied. A failure on the Action's side before
+the detector runs (the bundled files do not match: step `init`) is not an analysis failure; it stays an internal error
+under `on-error`.
 
 Pure functions of the verdict (or the diff document, or the org's verdicts) and the settings (I-3).
 """
@@ -147,6 +159,12 @@ def exit_code(tier, sel, errors, n_hits, licence_state=None):
     return 1 if n_hits else 0
 
 
+def counts_analysis_failure(s):
+    """RG A-1: does a tree with no verdict (the detector was run on it) count against the scan / org settings s?
+    Whenever the gate is applied: s is not None and `fail-on` is not `none`."""
+    return s is not None and s.get("fail_on") != "none"
+
+
 def gate_output(report, sel, n_hits):
     """Step output `gate`: pass | fail | error (no verdict to gate) | off (the gate was not applied, J-25)."""
     if report is None:
@@ -202,6 +220,8 @@ def describe_diff(s):
                                       "with no verdict)" if s["judgeability_loss"] else ""))
     if "new-findings" in s["fail_on"]:
         parts.append("findings added of severity %s or higher" % s["fail_on_severity"])
+        if s["judgeability_loss"] and "escalation" not in s["fail_on"]:
+            parts.append("a side with no verdict")   # RG A-1
     return "`fail-on: %s`: %s" % (",".join(s["fail_on"]), "; ".join(parts))
 
 
@@ -221,7 +241,8 @@ def diff_hits(doc, s, no_verdict=()):
     """{"escalation", "judgeability_lost", "parse_problems_added", "analysis_failure", "new_findings", "total"}:
     what counts towards exit code 1 under the settings s (None = gate not applied -> all 0). doc is None when neither
     side has a verdict; no_verdict then names the sides (both), and that failure counts like a one-sided one.
-    analysis_failure is 1 when any side has no verdict (base, head or both alike: RG BR-26)."""
+    analysis_failure is 1 when any side has no verdict (base, head or both alike: RG BR-26), with any `fail-on` value
+    but `none` while `fail-on-judgeability-loss` is true (RG A-1; before, with `escalation` only)."""
     out = {"escalation": 0, "judgeability_lost": 0, "parse_problems_added": 0, "analysis_failure": 0,
            "new_findings": 0}
     if s is not None and s["fail_on"] != "none":
@@ -229,11 +250,11 @@ def diff_hits(doc, s, no_verdict=()):
         if "escalation" in s["fail_on"]:
             if sm is not None:
                 out["escalation"] = sm["escalation_count"]
-            if s["judgeability_loss"]:
-                if sm is not None:
-                    out["judgeability_lost"] = sm["judgeability_lost_count"]
-                    out["parse_problems_added"] = sm["parse_problems_added"]
-                out["analysis_failure"] = 1 if failed_sides(doc, no_verdict) else 0
+            if s["judgeability_loss"] and sm is not None:
+                out["judgeability_lost"] = sm["judgeability_lost_count"]
+                out["parse_problems_added"] = sm["parse_problems_added"]
+        if s["judgeability_loss"]:   # RG A-1: every fail-on value, not only escalation
+            out["analysis_failure"] = 1 if failed_sides(doc, no_verdict) else 0
         if "new-findings" in s["fail_on"] and doc is not None:
             out["new_findings"] = sum(1 for f in doc["findings"]["added"] if new_finding_hit(f, s))
     out["total"] = sum(out.values())

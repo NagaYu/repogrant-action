@@ -33,6 +33,16 @@ Runs the bundled detector as a separate process:
     detector (vendor/) is unchanged and prints the same text: its stdout bytes are the same on every runner and equal
     to the published CLI's on Linux and macOS (the published CLI run directly on Windows still prints cp1252 and
     CRLF). Path separators in the verdict are the detector's own (os.path) and are not changed here.
+  * Links out of the tree (RG A-2, ACTION-AUDIT.md): the detector's parsers open their files with os.path.isfile and
+    open, which follow symbolic links, so a committed `.claude/settings.json -> /outside/x.json` was parsed and the
+    fields it extracts were published. Before the detector is started, links_out() checks every path it reads
+    (SURFACE_FILES, read when they are files; SURFACE_DIRS, which it walks and whose files with the given suffix it
+    reads). If one exists and resolves outside the tree (the file is a link out of it, or a directory on its path is),
+    the detector is not run on that
+    tree and there is no verdict (an analysis failure, wrapper/gate.py). Links that stay inside the tree are followed
+    as before, so every verdict that is produced is still the published CLI's bytes (I-1). The lists are the
+    detector's own reads (tests/test_action_fix.py runs the detector on a tree holding all of them and compares what it
+    opened and listed). The detector is unchanged; it still follows links when run by itself.
 """
 import os
 import subprocess
@@ -53,8 +63,53 @@ def command(python, tree, name):
     return [python, "-E", "-s", "-X", "utf8", "-c", LAUNCHER, "check", tree, "--name=" + name]
 
 
+# The paths (relative to the tree, "/"-separated) the detector reads (vendor/repogrant/parsers/; RG A-2): files it
+# opens when they are files, and directories it walks (os.walk, not into linked subdirectories), opening the files
+# whose names end with the suffix (it lists other names in .cursor/rules, `.md`, without opening them).
+SURFACE_FILES = (".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "CLAUDE.md",
+                 ".codex/config.toml", ".codex/hooks.json", "AGENTS.md",
+                 ".cursor/permissions.json", ".cursor/sandbox.json", ".cursor/mcp.json",
+                 ".github/copilot-instructions.md",
+                 ".gemini/settings.json", "GEMINI.md")
+SURFACE_DIRS = ((".github/instructions", ".instructions.md"), (".cursor/rules", ".mdc"))
+
+
+def _inside(root, path):
+    rp = os.path.normcase(os.path.realpath(path))
+    return rp == root or rp.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def links_out(tree):
+    """The paths of SURFACE_FILES / SURFACE_DIRS that exist in `tree` and resolve outside it, in list order."""
+    root = os.path.normcase(os.path.realpath(tree))
+    out = []
+    for rel in SURFACE_FILES:
+        p = os.path.join(tree, *rel.split("/"))
+        if os.path.isfile(p) and not _inside(root, p):
+            out.append(rel)
+    for rel, suffix in SURFACE_DIRS:
+        base = os.path.join(tree, *rel.split("/"))
+        if not os.path.isdir(base):
+            continue
+        if not _inside(root, base):
+            out.append(rel)
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):   # as the detector's list_files
+            dirnames.sort()
+            for name in sorted(filenames):
+                p = os.path.join(dirpath, name)
+                if name.endswith(suffix) and os.path.isfile(p) and not _inside(root, p):
+                    out.append(os.path.relpath(p, tree).replace(os.sep, "/"))
+    return out
+
+
 def run(vendor_dir, tree, name, out, python=None, environ=None):
-    """Returns (ok, message). On success the detector's stdout bytes are in `out`."""
+    """Returns (ok, message). On success the detector's stdout bytes are in `out`. A tree with a path the detector
+    reads linked out of it (links_out) is not given to the detector (RG A-2)."""
+    outside = links_out(tree)
+    if outside:
+        return False, ("the detector was not run: %s resolve%s outside the tree (a symbolic link); RepoGrant reads "
+                       "only files inside the tree" % (", ".join(outside), "s" if len(outside) == 1 else ""))
     cmd = command(python or sys.executable, tree, name)
     try:
         p = subprocess.run(cmd, cwd=vendor_dir, env=child_env(environ if environ is not None else os.environ),

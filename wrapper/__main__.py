@@ -25,17 +25,29 @@ still runs; render makes the diff (wrapper/diff.py) from what exists; with neith
 
 `mode: org` (paid, build 5): detect runs the detector once per repository to judge (selection.json `trees`, input
 order; --name = the entry as given) into DIR/org/<input index>.json, and writes DIR/org-detect.json when it has gone
-through them all. A repository whose run fails is `failed` in org.json, not an internal error (its message goes to the
-step log only). render builds org.json (wrapper/org.py) and copies each verdict, byte for byte, to
-out-dir/reports/<n>.json. The gate is the scan's `fail-on` / `fail-on-severity` over every judged repository: exit 1
-when any one of them hits (RG BR-35); org.json holds neither the gate settings nor its result (I-3). No annotations
-of findings, no SARIF or JUnit.
+through them all. A repository whose run fails is `failed` in org.json (`no-verdict`; its message goes to the step log
+only); render records one internal error naming how many there are (RG A-1, so that `on-error: fail` applies).
+render builds org.json (wrapper/org.py) and copies each verdict, byte for byte, to out-dir/reports/<n>.json. The gate
+is the scan's `fail-on` / `fail-on-severity` over every judged repository: exit 1 when any one of them hits (RG BR-35)
+or, with the gate applied, when a repository has no verdict (RG A-1); org.json holds neither the gate settings nor its
+result (I-3). No annotations of findings, no SARIF or JUnit.
 
 Exit codes: every step but render exits 0 (a usage error of the entry itself is 2). render exits with the Action's
-code (wrapper/gate.py): 0 pass / free tier / internal error with `on-error: warn`; 1 paid and the gate is hit, or
-free with `on-licence-loss: fail` after the licence was lost; 2 paid and an input error, or an internal error with
+code (wrapper/gate.py): 0 pass / free tier / internal error with `on-error: warn`; 1 paid and the gate is hit
+(including a tree with no verdict although the detector was run on it, RG A-1), or free with `on-licence-loss: fail`
+after the licence was lost; 2 paid and an input error, or an internal error with
 `on-error: fail`. Internal errors of any step are recorded in DIR/errors.json and reported (and counted) by render.
 cleanup runs with `if: always()`.
+
+out-dir (RG A-3): it is normalised, and when it is inside the workspace (where the checked-out tree can place symbolic
+links) no part of it below the workspace may be a symbolic link or junction, nor its `reports/` directory (org):
+otherwise nothing is written or removed there and an internal error is recorded. Every file is written to a new
+`<name>.tmp` (created exclusively, never through a link; an old one is removed first) and moved into place with
+os.replace, which replaces a link at the destination instead of writing through it.
+
+Step outputs (RG A-4): render collects them before it computes the exit code. A value with a line break cannot be a
+step output (gh.set_output refuses it): it is left empty and recorded as an internal error before the code is
+computed, so the summary's exit code is the step's.
 """
 import json
 import os
@@ -189,21 +201,99 @@ def cmd_detect(work, env, tier):
         W.record_error(work, "detect", msg)
 
 
+class OutDirLink(RuntimeError):
+    """RG A-3: out-dir, or its reports/ directory, passes through a symbolic link inside the workspace."""
+
+
+def _is_link(p):
+    return os.path.islink(p) or bool(getattr(os.path, "isjunction", lambda _p: False)(p))
+
+
+def _no_links_below(ws, d):
+    """RG A-3: when d is inside the workspace, no existing part of it below the workspace may be a link (the checked-out
+    tree can place one there and send the writes, or the removals of a run with no verdict, outside)."""
+    if not ws:
+        return
+    ws = os.path.abspath(ws)
+    nws, nd = os.path.normcase(ws), os.path.normcase(d)
+    if nd != nws and not nd.startswith(nws.rstrip(os.sep) + os.sep):
+        return
+    p = ws
+    for part in os.path.relpath(d, ws).split(os.sep):
+        if part in ("", "."):
+            continue
+        p = os.path.join(p, part)
+        if _is_link(p):
+            raise OutDirLink("the paid outputs were not written: out-dir passes through a symbolic link in the "
+                             "workspace (%s)" % os.path.relpath(p, ws))
+
+
 def _out_dir(raw, ws, runner_temp):
+    """The out-dir, normalised (so `..` is not resolved through a link), checked by _no_links_below (RG A-3)."""
     if not raw:
         if not runner_temp:
             raise RuntimeError("RUNNER_TEMP is not set")
         return os.path.join(runner_temp, "repogrant-out")
-    return raw if os.path.isabs(raw) else os.path.join(ws, raw)
+    d = os.path.abspath(raw if os.path.isabs(raw) else os.path.join(ws, raw))
+    _no_links_below(ws, d)
+    return d
+
+
+def _subdir(d, name):
+    """A directory inside out-dir (org's reports/): never a link (RG A-3)."""
+    p = os.path.join(d, name)
+    if _is_link(p):
+        raise OutDirLink("the paid outputs were not written: %s in out-dir is a symbolic link" % name)
+    return p
+
+
+def _write_new(p, data):
+    """RG A-3: bytes to p through a new p.tmp (exclusive create: never through a link), then os.replace (a link at p is
+    replaced, not followed)."""
+    tmp = p + ".tmp"
+    if os.path.lexists(tmp):
+        os.remove(tmp)
+    with open(tmp, "xb") as fh:
+        fh.write(data)
+    os.replace(tmp, p)
 
 
 def _put(d, name, text):
     p = os.path.join(d, name)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-    os.replace(tmp, p)
+    _write_new(p, text.encode("utf-8"))
     return os.path.abspath(p)
+
+
+def _copy(src, dest):
+    """The detector's verdict bytes to dest, unchanged (I-1), as _write_new (RG A-3: shutil.copyfile followed a link
+    at dest)."""
+    with open(src, "rb") as fh:
+        _write_new(dest, fh.read())
+
+
+def _out_error(work, e):
+    if isinstance(e, OutDirLink):
+        W.record_error(work, "render", str(e))
+    else:
+        W.record_error(work, "render", "the paid outputs could not be written to out-dir (%s)" % type(e).__name__)
+
+
+def checked_outputs(work, values):
+    """RG A-4: the step outputs, in order, before the exit code is computed. A value with a line break cannot be a step
+    output: it is left empty and recorded as an internal error now, so that the exit code accounts for it."""
+    out = {}
+    for k, v in values.items():
+        v = str(v)
+        if "\n" in v or "\r" in v:
+            W.record_error(work, "render", "the step output `%s` holds a line break and is left empty" % k)
+            v = ""
+        out[k] = v
+    return out
+
+
+def set_outputs(values):
+    for k, v in values.items():
+        gh.set_output(k, v)
 
 
 def write_paid(work, sel, report, env):
@@ -220,7 +310,7 @@ def write_paid(work, sel, report, env):
                 os.remove(p)
         return outs
     dest = os.path.join(d, OUT_NAME)
-    shutil.copyfile(W.path(work, W.REPORT), dest)
+    _copy(W.path(work, W.REPORT), dest)
     outs["report-path"] = os.path.abspath(dest)
     doc = sarif.build(report, sel.get("tree_rel") or "", sarif.tree_reader(sel.get("tree")))
     outs["sarif-path"] = _put(d, sarif.FILE_NAME, sarif.dumps(doc))
@@ -259,7 +349,7 @@ def write_diff(work, sel, doc, side_bytes, side_docs, env):
         key = "report-path" if side == "head" else "base-report-path"
         if sel.get("keep_reports") and side_bytes.get(side) is not None:
             dest = os.path.join(d, name)
-            shutil.copyfile(W.path(work, side_report(side)), dest)
+            _copy(W.path(work, side_report(side)), dest)
             outs[key] = os.path.abspath(dest)
         else:
             _remove(d, (name,))
@@ -294,23 +384,26 @@ def render_diff(work, env, sel, lic):
     try:
         outs = write_diff(work, sel, doc, side_bytes, side_docs, env)
     except (OSError, RuntimeError, ValueError) as e:
-        W.record_error(work, "render", "the paid outputs could not be written to out-dir (%s)" % type(e).__name__)
+        _out_error(work, e)
         outs = {}
     # a side with no verdict counts alike for base and head, and with neither (no diff document) too (RG BR-26)
     no_verdict = [t["side"] for t in sel.get("trees") or [] if side_bytes.get(t["side"]) is None]
     hits = gate.diff_hits(doc, sel.get("gate"), no_verdict)
+    values = {}
+    if lic is not None:
+        values["licence-state"] = lic["state"]
+    for k in ("report-path", "sarif-path", "diff-path"):
+        values[k] = outs.get(k, "")
+    values["junit-path"] = ""
+    head = side_docs.get("head")
+    values["finding-count"] = "" if head is None else str(head["summary"]["total_findings"])
+    values["escalation-count"] = "" if doc is None else str(doc["summary"]["escalation_count"])
+    values["gate"] = gate.gate_output(doc, sel, hits["total"])
+    values = checked_outputs(work, values)   # RG A-4: before the exit code
     errors = W.errors(work)
     code = gate.exit_code("paid", sel, errors, hits["total"], lic["state"] if lic else None)
     diff_render.emit(doc, sel, errors, outs, hits, code, lic=lic)
-    if lic is not None:
-        gh.set_output("licence-state", lic["state"])
-    for k in ("report-path", "sarif-path", "diff-path"):
-        gh.set_output(k, outs.get(k, ""))
-    gh.set_output("junit-path", "")
-    head = side_docs.get("head")
-    gh.set_output("finding-count", "" if head is None else str(head["summary"]["total_findings"]))
-    gh.set_output("escalation-count", "" if doc is None else str(doc["summary"]["escalation_count"]))
-    gh.set_output("gate", gate.gate_output(doc, sel, hits["total"]))
+    set_outputs(values)
     return code
 
 
@@ -321,17 +414,14 @@ def write_org(work, sel, doc, blobs, env):
     outs = {"org-path": ""}
     d = _out_dir(sel.get("out_dir") or "", env.get("GITHUB_WORKSPACE") or "", env.get("RUNNER_TEMP"))
     os.makedirs(d, exist_ok=True)
-    rd = os.path.join(d, org.REPORTS_DIR)
+    rd = _subdir(d, org.REPORTS_DIR)
     n_written = 0
     if doc is None:
         _remove(d, (org.FILE_NAME,))
     else:
         os.makedirs(rd, exist_ok=True)
         for n, data in enumerate(blobs):
-            p = os.path.join(rd, "%d.json" % n)
-            with open(p + ".tmp", "wb") as fh:
-                fh.write(data)
-            os.replace(p + ".tmp", p)
+            _write_new(os.path.join(rd, "%d.json" % n), data)
         n_written = len(blobs)
     if os.path.isdir(rd):
         for name in os.listdir(rd):
@@ -345,8 +435,10 @@ def write_org(work, sel, doc, blobs, env):
 
 def render_org(work, env, sel, lic):
     """paid `mode: org`. Returns the exit code: 2 for an input error / internal error with `on-error: fail`, else 1
-    when at least one judged repository hits the gate (RG BR-35), else 0."""
+    when at least one judged repository hits the gate (RG BR-35) or, with the gate applied, a repository has no verdict
+    although the detector was run on it (RG A-1), else 0."""
     doc, blobs = None, []
+    not_scanned = 0   # RG A-1: detect did not finish although the detector was to run (no `init` error)
     if not sel.get("input_errors"):
         try:
             W.read_json(work, ORG_DETECT)
@@ -363,26 +455,40 @@ def render_org(work, env, sel, lic):
                 else:
                     verdicts[t["index"]] = None
             doc, blobs = org.build(sel.get("org_input") or {}, sel.get("entries") or [], verdicts)
-        elif not W.errors(work):
-            W.record_error(work, "render", "the repositories were not scanned (the detect step did not finish)")
+        else:
+            if not W.errors(work):
+                W.record_error(work, "render", "the repositories were not scanned (the detect step did not finish)")
+            if not any(e.get("step") == "init" for e in W.errors(work)):
+                not_scanned = len(sel.get("trees") or [])
     try:
         outs = write_org(work, sel, doc, blobs, env)
     except (OSError, RuntimeError, ValueError) as e:
-        W.record_error(work, "render", "the paid outputs could not be written to out-dir (%s)" % type(e).__name__)
+        _out_error(work, e)
         outs = {}
     hit_repos = [] if doc is None else gate.org_hits(doc["repos"], [json.loads(b.decode("utf-8")) for b in blobs],
                                                      sel.get("gate"))
-    errors = W.errors(work)
-    code = gate.exit_code("paid", sel, errors, len(hit_repos), lic["state"] if lic else None)
-    org_render.emit(doc, sel, errors, outs, code, lic=lic, hit_repos=hit_repos)
+    # RG A-1: a repository with no verdict counts against the gate whenever it is applied, and is an internal error
+    no_verdict = [] if doc is None else [f for f in doc["failed"] if f["reason"] == "no-verdict"]
+    if no_verdict:
+        W.record_error(work, "render", "%d repositor%s gave no verdict (listed under Failed, reason `no-verdict`)"
+                       % (len(no_verdict), "y" if len(no_verdict) == 1 else "ies"))
+    counted = (len(no_verdict) + not_scanned) if gate.counts_analysis_failure(sel.get("gate")) else 0
+    n = len(hit_repos) + counted
+    values = {}
     if lic is not None:
-        gh.set_output("licence-state", lic["state"])
-    gh.set_output("org-path", outs.get("org-path", ""))
+        values["licence-state"] = lic["state"]
+    values["org-path"] = outs.get("org-path", "")
     for k in ("report-path", "sarif-path", "junit-path"):
-        gh.set_output(k, "")
-    gh.set_output("repo-count", "" if doc is None else str(doc["counts"]["judged"]))
-    gh.set_output("finding-count", "" if doc is None else str(doc["totals"]["total_findings"]))
-    gh.set_output("gate", gate.gate_output(doc, sel, len(hit_repos)))
+        values[k] = ""
+    values["repo-count"] = "" if doc is None else str(doc["counts"]["judged"])
+    values["finding-count"] = "" if doc is None else str(doc["totals"]["total_findings"])
+    values["gate"] = gate.gate_output(doc, sel, n)
+    values = checked_outputs(work, values)   # RG A-4: before the exit code
+    errors = W.errors(work)
+    code = gate.exit_code("paid", sel, errors, n, lic["state"] if lic else None)
+    org_render.emit(doc, sel, errors, outs, code, lic=lic, hit_repos=hit_repos,
+                    no_verdict=no_verdict if counted else (), not_scanned=not_scanned if counted else 0)
+    set_outputs(values)
     return code
 
 
@@ -416,20 +522,28 @@ def cmd_render(work, env, tier):
             try:
                 outs = write_paid(work, sel, report, env)
             except (OSError, RuntimeError, ValueError) as e:
-                W.record_error(work, "render", "the paid outputs could not be written to out-dir (%s)"
-                               % type(e).__name__)
+                _out_error(work, e)
                 outs = {"report-path": "", "sarif-path": "", "junit-path": ""}
         n_hits = len(gate.hits(report, sel.get("gate"))) if (tier == "paid" and report is not None) else 0
-        errors = W.errors(work)
-        code = gate.exit_code(tier, sel, errors, n_hits, lic["state"] if lic else None)
-        render.emit(report, sel, tier, errors, outs, n_hits=n_hits, code=code, lic=lic, fork=fork_head(env))
+        # RG A-1: no verdict although the detector was to run on the tree (no input error, no `init` error) is an
+        # analysis failure, and counts against the gate whenever it is applied
+        failed = (tier == "paid" and report is None and bool(sel.get("tree")) and not sel.get("input_errors")
+                  and not any(e.get("step") == "init" for e in W.errors(work))
+                  and gate.counts_analysis_failure(sel.get("gate")))
+        values = {}
         if lic is not None:
-            gh.set_output("licence-state", lic["state"])
+            values["licence-state"] = lic["state"]
         if tier == "paid":
             for k in ("report-path", "sarif-path", "junit-path"):
-                gh.set_output(k, outs.get(k, ""))
-            gh.set_output("finding-count", "" if report is None else str(report["summary"]["total_findings"]))
-            gh.set_output("gate", gate.gate_output(report, sel, n_hits))
+                values[k] = outs.get(k, "")
+            values["finding-count"] = "" if report is None else str(report["summary"]["total_findings"])
+            values["gate"] = gate.gate_output(report, sel, n_hits)
+        values = checked_outputs(work, values)   # RG A-4: before the exit code
+        errors = W.errors(work)
+        code = gate.exit_code(tier, sel, errors, n_hits + (1 if failed else 0), lic["state"] if lic else None)
+        render.emit(report, sel, tier, errors, outs, n_hits=n_hits, code=code, lic=lic, fork=fork_head(env),
+                    analysis_failure=failed)
+        set_outputs(values)
         return code
     finally:
         if tier == "free":

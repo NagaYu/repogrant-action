@@ -1,7 +1,8 @@
 # RepoGrant Action
 
 > **RepoGrant Action v1.0.0, published 2026-12-08 at <https://github.com/NagaYu/repogrant-action>.** Current release:
-> `v1.0.1` (2026-12-08, licence keys on sale; major tag `v1`).
+> `v1.0.2` (2026-12-20, fixes in the gate, symbolic links and step outputs; major tag `v1`). Licence keys are on sale
+> since `v1.0.1` (2026-12-08). What `v1.0.2` changes for you is listed under "Changes in v1.0.2".
 > The Action has been tested on GitHub's hosted Linux, Windows and macOS runners in the free tier (2026-12-06), and
 > in the paid tier on the Linux runner; what has not been measured yet is listed under "How the Action runs". The
 > Polar identifiers in `wrapper/licence_config.py` were set on 2026-11-30, so a key Polar does not find for
@@ -217,8 +218,8 @@ repositories are judged (default 100), in input order; the rest are recorded as 
 | `max-repos` | paid | `100` | `org`: judge at most this many repositories (a whole number of 1 or more) |
 | `fail-on` | paid | scan / org: `none`; diff: `escalation` | The gate; the values per mode are in "Gate and exit codes" |
 | `fail-on-severity` | paid | `medium` | `high` \| `medium` \| `info`: narrows `fail-on` |
-| `fail-on-judgeability-loss` | paid | `true` | `diff`: with `escalation`, also count judgeability losses and a side with no verdict |
-| `out-dir` | paid | `$RUNNER_TEMP/repogrant-out` | Where the paid files are written. A relative path is under the workspace |
+| `fail-on-judgeability-loss` | paid | `true` | `diff`: also count a side with no verdict (with every `fail-on` value but `none`) and, with `escalation`, judgeability losses |
+| `out-dir` | paid | `$RUNNER_TEMP/repogrant-out` | Where the paid files are written. A relative path is under the workspace. Inside the workspace, no part of it may be a symbolic link: then nothing is written or removed there (an internal error) |
 | `keep-reports` | paid | `false` | `diff`: `true` also writes the base and head verdicts |
 | `on-licence-loss` | both | `free` | `free`: a key that is no longer usable gives a free run that exits 0. `fail`: the step exits 1 then |
 | `on-error` | paid | `warn` | `warn`: an internal error is a warning (exit 0). `fail`: exit 2 |
@@ -252,27 +253,33 @@ the mode is empty.
 | `scan` | `any` | any finding (with `fail-on-severity` given: of that severity or higher). The same as `--strict` |
 | `scan` | classes, for example `R3,R4,R5` | a finding of those classes of `fail-on-severity` (default `medium`) or higher |
 | `diff` | `escalation` (default) | an escalation cell; with `fail-on-judgeability-loss: true` (default) also a judgeability-lost cell, a parse problem the head adds, or a side (base or head, or both) with no verdict |
-| `diff` | `new-findings` | a finding added in head of `fail-on-severity` (default `medium`) or higher |
+| `diff` | `new-findings` | a finding added in head of `fail-on-severity` (default `medium`) or higher; with `fail-on-judgeability-loss: true` (default) also a side with no verdict |
 | `diff` | `escalation,new-findings` | either |
 | `diff` | `none` | never: report only |
-| `org` | the `scan` values | at least one judged repository hits; failed, duplicate and over-the-limit entries are not counted |
+| `org` | the `scan` values | at least one judged repository hits, or (except with `none`) a repository has no verdict; other failed, duplicate and over-the-limit entries are not counted |
 
 The `scan` values are input errors in `mode: diff`, and the `diff` values are input errors in `scan` and `org`.
 
 | Code | When |
 |---|---|
 | 0 | Free tier (always, except the `on-licence-loss: fail` case below). Paid tier: nothing hits the gate, or `fail-on: none`, or an internal error with `on-error: warn` |
-| 1 | Paid tier: the gate is hit. Free tier: `on-licence-loss: fail` and the state is `FREE_INVALID` or `FREE_EXPIRED` |
+| 1 | Paid tier: the gate is hit (a tree with no verdict included; see below). Free tier: `on-licence-loss: fail` and the state is `FREE_INVALID` or `FREE_EXPIRED` |
 | 2 | Paid tier: an input error (nothing is checked), or an internal error with `on-error: fail` |
 
 - Precedence in the paid tier: an input error (2) wins over an internal error with `on-error: fail` (2), which wins
   over a gate hit (1).
 - `FREE_NO_KEY` is not a lost licence: a pull request from a fork exits 0 even with `on-licence-loss: fail`.
 - With `on-error: warn`, a paid run that produced a verdict still evaluates the gate, so it can exit 1.
-- When the detector could not run (for example, the bundled files do not match their checksums), an internal
-  error is recorded. In `scan` there is then no verdict: `gate` is `error` and the summary says the gate was not
-  evaluated. In `diff` a side with no verdict is an analysis failure and counts as in the table above (base, head
-  or both alike). In `org` a repository with no verdict is recorded as failed and is not counted.
+- **A tree with no verdict counts against the gate.** When the detector was run on a tree to judge and gave no
+  verdict (the tree's content can cause this, for example a file linked out of the tree, or text the detector cannot
+  print), this is an analysis failure. With `fail-on` set to anything but `none` it counts as a gate hit: in `scan`
+  the step exits 1 and `gate` is `error`; in `org` each such repository (failed, reason `no-verdict`) counts and
+  `gate` is `fail`; in `diff` a side with no verdict counts as in the table above (base, head or both alike). The
+  failed run is also an internal error, so with `on-error: fail` the exit code is 2. With `fail-on: none` nothing is
+  counted.
+- When the detector could not be started (for example, the bundled files do not match their checksums), an internal
+  error is recorded and nothing counts against the gate (`on-error` decides: 0 with `warn`). In `scan` there is then
+  no verdict: `gate` is `error` and the summary says the gate was not evaluated.
 
 ## Licence states
 
@@ -305,7 +312,10 @@ The `scan` values are input errors in `mode: diff`, and the `diff` values are in
 
 **The detector is offline.** It runs as a separate process with only the tree's path and `--name` as arguments,
 reads the tree as data, and makes no network request; it never sees the licence key, the licence state or the
-time. Nothing in the tree is imported or run (the tree is never on Python's module path).
+time. Nothing in the tree is imported or run (the tree is never on Python's module path). Only files inside the tree
+are read: if a file the detector reads (an agent configuration or instruction file) is a symbolic link out of the
+tree, or lies in a directory linked out of it, the detector is not run on that tree and there is no verdict (see
+"Gate and exit codes"). Symbolic links that stay inside the tree are followed.
 
 **The Action's own network use is the licence check, and nothing else.**
 
@@ -425,6 +435,33 @@ SARIF details:
 - The diff's level order is this Action's proposal (see "Modes"); it has no source in the tools' documentation.
 - Support and fixes: reports of wrong or missed findings within the frozen surfaces are welcome; whether and when they
   are fixed is not promised (`LICENSE-PAID-TERMS.md` §7). Contact for questions and reports: repogrant@icloud.com.
+
+## Changes in v1.0.2
+
+`v1.0.2` (2026-12-20) changes the Action's wrapper only. The bundled detector (`2da116d`), the verdict of every tree
+it judges, the price, the terms and the licence handling are unchanged. What you may see differently from `v1.0.1`:
+
+- **Paid `scan`** with `fail-on` set to anything but `none`: a tree the detector ran on but gave no verdict for now
+  fails the step (exit 1; before, 0 with the default `on-error: warn`). When the detector could not be started (the
+  bundled files do not match their checksums), this is still an internal error only (0 with `warn`).
+- **Paid `org`**: a repository with no verdict (failed, reason `no-verdict`) now counts against the gate (before, it
+  was not counted and `gate` could be `pass`). It is also recorded as an internal error, so with `on-error: fail`
+  the exit code is 2, also with `fail-on: none` (before, 0).
+- **Paid `diff`** with `fail-on: new-findings`: a side with no verdict now counts too, unless
+  `fail-on-judgeability-loss` is `false`.
+- **All tiers**: when a file the detector reads (an agent configuration or instruction file) is a symbolic link out
+  of the tree, or lies in a directory linked out of it, the tree is not judged: there is no verdict, and the reason is
+  recorded as an internal error (before, the file outside the tree was read). This includes a monorepo checked with
+  `path:` whose `AGENTS.md` links to a file outside that subtree. Links that stay inside the tree are followed as
+  before.
+- **Paid**: when `out-dir` is inside the workspace and passes through a symbolic link (or org's `reports/` is one),
+  nothing is written or removed there, and an internal error is recorded (before, files were written or removed
+  through the link). Files are now written to a new temporary file and moved into place.
+- **All tiers**: a step output value containing a line break no longer loses the exit code. That output is left
+  empty with an internal error, the other outputs are written, and the step's exit code is the one the summary shows
+  (before, the step could exit 0 while the summary said 1).
+
+The sections "Inputs", "Gate and exit codes" and "Data, the network and the cache" describe the new behaviour.
 
 ## Licences
 

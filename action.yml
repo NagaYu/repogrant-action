@@ -18,8 +18,8 @@
 #     (default 100, a wrapper constant with no source). Gate: the scan's fail-on / fail-on-severity, exit 1 when any one
 #     judged repository hits (RG BR-35). Free: runs as scan.
 #   * Exit codes are set by the render step (0 pass / free / internal error with on-error: warn; 1 paid gate hit,
-#     or free with on-licence-loss: fail after the licence was lost; 2 paid input error or internal error with
-#     on-error: fail).
+#     a tree with no verdict included (RG A-1), or free with on-licence-loss: fail after the licence was lost; 2 paid
+#     input error or internal error with on-error: fail).
 #   * Every step runs Python with -X utf8 (UTF-8 mode, not affected by -E), and the detector is started the same way
 #     (wrapper/detect.py): on Windows the pipes would otherwise be the code page (cp1252), and no verdict could be
 #     passed on (BR-58, measured; fixed by BR-59). The wrapper's stdout and its JSON / text files are LF on every runner.
@@ -61,7 +61,7 @@ inputs:
     required: false
     default: ''
   fail-on:
-    description: 'Paid: the gate. scan: none (default; report only) | any (as --strict) | classes such as R3,R4,R5. diff: escalation (default) | new-findings | escalation,new-findings | none. org: the scan values, applied to each judged repository; exit 1 when any one of them hits (failed, duplicate and over-the-limit entries are not counted). Ignored in the free tier.'
+    description: 'Paid: the gate. scan: none (default; report only) | any (as --strict) | classes such as R3,R4,R5. diff: escalation (default) | new-findings | escalation,new-findings | none. org: the scan values, applied to each judged repository; exit 1 when any one of them hits, or (except with none) a repository has no verdict (other failed, duplicate and over-the-limit entries are not counted). scan: a tree with no verdict also fails a gate other than none. Ignored in the free tier.'
     required: false
     default: ''
   fail-on-severity:
@@ -69,11 +69,11 @@ inputs:
     required: false
     default: ''
   fail-on-judgeability-loss:
-    description: 'Paid, mode diff: true (default) | false. With fail-on escalation, also count judgeable -> not-judgeable cells, parse problems the head adds, and a side with no verdict (base or head or both alike: the trees were not compared).'
+    description: 'Paid, mode diff: true (default) | false. With any fail-on but none, also count a side with no verdict (base or head or both alike: the trees were not compared); with fail-on escalation, also judgeable -> not-judgeable cells and parse problems the head adds.'
     required: false
     default: ''
   out-dir:
-    description: 'Paid: directory for the outputs. scan: report.json (the verdict JSON, byte-identical to the CLI output), repogrant.sarif (SARIF 2.1.0) and junit.xml. diff: diff.json (repogrant.diff/v1), repogrant.sarif (the head, with baselineState) and, with keep-reports, report-base.json and report-head.json. org: org.json (repogrant.org-scan/v1) and reports/<n>.json (the verdict of repos[n] in org.json). Empty = $RUNNER_TEMP/repogrant-out; relative paths are under the workspace. Ignored in the free tier.'
+    description: 'Paid: directory for the outputs. scan: report.json (the verdict JSON, byte-identical to the CLI output), repogrant.sarif (SARIF 2.1.0) and junit.xml. diff: diff.json (repogrant.diff/v1), repogrant.sarif (the head, with baselineState) and, with keep-reports, report-base.json and report-head.json. org: org.json (repogrant.org-scan/v1) and reports/<n>.json (the verdict of repos[n] in org.json). Empty = $RUNNER_TEMP/repogrant-out; relative paths are under the workspace. Inside the workspace no part of it may be a symbolic link (nothing is written then). Ignored in the free tier.'
     required: false
     default: ''
   keep-reports:
@@ -105,7 +105,7 @@ outputs:
     description: 'Paid, mode scan: path of the JUnit XML file. Empty in the free tier and in mode diff.'
     value: ${{ steps.render.outputs.junit-path }}
   gate:
-    description: 'Paid: pass | fail | error (no verdict; org: no org.json) | off (gate not applied). org: fail when at least one judged repository hits. Empty in the free tier.'
+    description: 'Paid: pass | fail | error (no verdict; org: no org.json) | off (gate not applied). org: fail when at least one judged repository hits or has no verdict. Empty in the free tier.'
     value: ${{ steps.render.outputs.gate }}
   diff-path:
     description: 'Paid, mode diff: path of diff.json (repogrant.diff/v1). Empty otherwise.'

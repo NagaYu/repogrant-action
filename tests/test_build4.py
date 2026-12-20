@@ -371,9 +371,11 @@ class DiffGate(unittest.TestCase):
         h = lambda fo, sev="", jl="": gate.diff_hits(doc, gate.diff_settings(fo, sev, jl)[0])["total"]  # noqa
         self.assertEqual(h(""), 2 + 1 + 3 + 1)
         self.assertEqual(h("", jl="false"), 2)
-        self.assertEqual(h("new-findings"), 2)
-        self.assertEqual(h("new-findings", "high"), 1)
-        self.assertEqual(h("new-findings", "info"), 3)
+        # RG A-1 (2026-12-20): the head's analysis failure now counts with new-findings too (before: 2, 1, 3)
+        self.assertEqual(h("new-findings"), 2 + 1)
+        self.assertEqual(h("new-findings", "high"), 1 + 1)
+        self.assertEqual(h("new-findings", "info"), 3 + 1)
+        self.assertEqual(h("new-findings", jl="false"), 2)
         self.assertEqual(h("escalation,new-findings", jl="false"), 4)
         self.assertEqual(h("none"), 0)
         self.assertEqual(gate.diff_hits(None, gate.diff_settings("", "", "")[0])["total"], 0)
@@ -390,7 +392,8 @@ class DiffGate(unittest.TestCase):
             self.assertEqual((h("")["analysis_failure"], h("")["total"]), (1, 1), (d, nv))
             self.assertEqual(h("", "false")["total"], 0, (d, nv))
             self.assertEqual(h("none")["total"], 0, (d, nv))
-            self.assertEqual(h("new-findings")["total"], 0, (d, nv))
+            self.assertEqual(h("new-findings")["total"], 1, (d, nv))    # RG A-1 (2026-12-20); before: 0
+            self.assertEqual(h("new-findings", "false")["total"], 0, (d, nv))
             self.assertEqual(h("escalation,new-findings")["total"], 1, (d, nv))
         self.assertEqual(gate.failed_sides(None, ("head", "base")), ("base", "head"))
         self.assertEqual(gate.failed_sides(doc(None)), ())
@@ -608,7 +611,8 @@ class SideFailures(unittest.TestCase):
     def test_failure_matrix_is_symmetric(self):
         """base, head and both: the same exit code under each setting (RG BR-26)."""
         settings = (({}, 1), ({"fail-on-judgeability-loss": "false"}, 0), ({"on-error": "fail"}, 2),
-                    ({"fail-on": "none"}, 0), ({"fail-on": "new-findings"}, 0))
+                    ({"fail-on": "none"}, 0), ({"fail-on": "new-findings"}, 1),   # RG A-1 (2026-12-20); before: 0
+                    ({"fail-on": "new-findings", "fail-on-judgeability-loss": "false"}, 0))
         for side in (("base",), ("head",), ("base", "head")):
             for inputs, want in settings:
                 res = paid(ws_pair(EMPTY, trees.DEMO), inputs, after_step=drop(side))

@@ -250,13 +250,17 @@ def band(tier, n_annotated, n_not_annotated, report_present, outs, lic=None, for
     return "".join(lines)
 
 
-def gate_section(tier, sel, report, n_hits, code):
-    """Paid only: the gate's settings and result (not licence-derived, but kept out of the tier-independent body)."""
+def gate_section(tier, sel, report, n_hits, code, analysis_failure=False):
+    """Paid only: the gate's settings and result (not licence-derived, but kept out of the tier-independent body).
+    analysis_failure: no verdict although the detector was to run on the tree, with the gate applied (RG A-1)."""
     if tier != "paid":
         return ""
     out = "\n### Gate\n\n"
     if sel.get("input_errors"):
         out += "Not evaluated: input error (nothing was checked). Exit code %d.\n" % code
+    elif report is None and analysis_failure:
+        out += ("%s → **fail**: the tree has no verdict (analysis failure: the tree could not be judged), which "
+                "counts against the gate. Exit code %d.\n" % (gate.describe(sel["gate"]), code))
     elif report is None:
         out += "Not evaluated: no verdict. Exit code %d (`on-error: %s`).\n" % (code, sel.get("on_error", "warn"))
     elif sel.get("gate") is None:
@@ -299,7 +303,7 @@ def licence_annotations(tier, lic, sel):
                    "fails.", title="RepoGrant licence")
 
 
-def emit(report, sel, tier, errors, outs, n_hits=0, code=0, lic=None, fork=None):
+def emit(report, sel, tier, errors, outs, n_hits=0, code=0, lic=None, fork=None, analysis_failure=False):
     """Writes the annotations and the summary. Returns the number of finding annotations written. lic: the
     licence-state document (None when no licence step ran); fork: see free_reason()."""
     target = (report or {}).get("target") or sel.get("name") or ""
@@ -316,7 +320,7 @@ def emit(report, sel, tier, errors, outs, n_hits=0, code=0, lic=None, fork=None)
         gh.command(level, msg, **props)
     head = "## RepoGrant — %s\n\n" % gh.md(target)
     head += band(tier, len(anns), rest, report is not None, outs, lic, fork, sel)
-    head += gate_section(tier, sel, report, n_hits, code)
+    head += gate_section(tier, sel, report, n_hits, code, analysis_failure)
     head += notes(sel, errors)
     if report is None:
         text = head + "\nNo verdict was produced in this run.\n"
